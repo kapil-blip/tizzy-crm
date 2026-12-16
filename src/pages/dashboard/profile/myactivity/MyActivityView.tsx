@@ -10,9 +10,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Header from '../../../../components/Header';
 import Icon from '../../../../components/Icon';
 import { goBack, navigate } from '../../../../navigation/NavigationService';
-import { useAppDispatch } from '../../../../store/hooks';
+import { useAppDispatch, useAppSelector } from '../../../../store/hooks';
 import { showToast } from '../../../../store/slices/viewSlice';
 import styles from './MyActivityStyle';
+import { hasModuleAccess } from '../../../../utils/Utils';
 
 type ActivityItem = {
   id: string;
@@ -30,6 +31,15 @@ const ACTIVITY_ITEMS: ActivityItem[] = [
 
 export default function MyActivityView() {
   const dispatch = useAppDispatch();
+  const permissions = useAppSelector(state => state.auth.permissions);
+  const canViewLeads = hasModuleAccess(permissions, 'leads');
+  const canViewFollowUps = hasModuleAccess(permissions, 'follow_ups');
+
+  const visibleActivityItems = ACTIVITY_ITEMS.filter(item => {
+    if (item.id === 'leads') return canViewLeads;
+    if (item.id === 'followups') return canViewFollowUps;
+    return true;
+  });
 
   const handlePress = (item: ActivityItem) => {
     if (item.route) {
@@ -72,7 +82,7 @@ export default function MyActivityView() {
       <View style={styles.content}>
         <Text style={styles.subtitle}>Your personal work tracking</Text>
 
-        {ACTIVITY_ITEMS.map(item => (
+        {visibleActivityItems.map(item => (
           <Pressable
             key={item.id}
             style={({ pressed }) => [

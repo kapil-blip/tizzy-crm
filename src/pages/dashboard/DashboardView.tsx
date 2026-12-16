@@ -24,10 +24,13 @@ import LeadsView from './leads/LeadsView';
 import FollowupView from './followup/FollowupView';
 import QuotationView from './quotation/QuotationView';
 import ProfileView from './profile/ProfileView';
+import { hasModuleAccess } from '../../utils/Utils';
+import { useSelector } from 'react-redux';
+import { RootState } from '../../store/store';
 
 export type DashboardTabParamList = {
   Home: undefined;
-  Leads: undefined;
+  Leads: { openUpload?: boolean } | undefined;
   FollowUp: undefined;
   Quotation: undefined;
   Profile: undefined;
@@ -78,6 +81,13 @@ const TAB_LABELS: Record<
 };
 
 export default function DashboardView() {
+  console.log('DashboardView mounted');
+
+  const permissions = useSelector((state: RootState) => state.auth.permissions);
+  const canViewLeads = hasModuleAccess(permissions, 'leads');
+  const canViewFollowUps = hasModuleAccess(permissions, 'follow_ups');
+  const canViewQuotations = hasModuleAccess(permissions, 'quotations');
+
   return (
     <Tab.Navigator
       initialRouteName="Home"
@@ -140,22 +150,28 @@ export default function DashboardView() {
       />
 
       {/* Leads */}
-      <Tab.Screen
+      {canViewLeads && (
+        <Tab.Screen
         name="Leads"
         component={LeadsView}
-      />
+        />
+      )}
 
       {/* Follow Up */}
-      <Tab.Screen
-        name="FollowUp"
-        component={FollowupView}
-      />
+      {canViewFollowUps ? (
+        <Tab.Screen
+          name="FollowUp"
+          component={FollowupView}
+        />
+      ) : null}
 
       {/* Quotation */}
-      <Tab.Screen
-        name="Quotation"
-        component={QuotationView}
-      />
+      {canViewQuotations ? (
+        <Tab.Screen
+          name="Quotation"
+          component={QuotationView}
+        />
+      ) : null}
 
       {/* Profile */}
       <Tab.Screen

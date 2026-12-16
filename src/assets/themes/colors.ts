@@ -52,4 +52,14 @@ export const COLORS = {
     '#28468B',
     '#813379',
   ],
+  // Attendance Status Colors
+  CheckIn_BG: '#02BC9C',
+  PRESENT_BG: '#02BC9C40',
+  PRESENT_TEXT: '#02A085',
+
+  ABSENT_BG: '#F7577E1A',
+  ABSENT_TEXT: '#F7577E',
+
+  LATE_BG: '#F9BF591A',
+  LATE_TEXT: '#D4A24C',
 };

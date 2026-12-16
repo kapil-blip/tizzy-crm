@@ -1,4 +1,6 @@
+import { ModulePermission } from '../../store/slices/authSlice';
 import { apiClient } from './api';
+import type { ChatRealtimeConfig } from './chatApi';
 
 export type CrmUser = {
   id: number;
@@ -9,17 +11,21 @@ export type CrmUser = {
   status?: string;
   last_login_at?: string;
   created_at?: string;
+  permissions: ModulePermission[];
 };
 
 export type LoginRequest = {
   email: string;
   password: string;
+  source: string;
 };
 
 export type LoginResponseData = {
   user: CrmUser;
+  permissions: ModulePermission[];
   token: string;
   token_type: string;
+  chat_realtime?: ChatRealtimeConfig;
 };
 
 export type ForgotPasswordRequest = {
@@ -31,6 +37,14 @@ export type ResetPasswordRequest = {
   token: string;
   password: string;
   password_confirmation: string;
+};
+
+export type ProfileResponse = {
+  success: boolean;
+  message: string;
+  data: {
+    profile: CrmUser;
+  };
 };
 
 export const authApi = {
@@ -45,5 +59,5 @@ export const authApi = {
 
   logout: () => apiClient.post<null>('/auth/logout'),
 
-  getProfile: () => apiClient.get<CrmUser>('/auth/profile'),
+  getProfile: () => apiClient.get<ProfileResponse['data']>('/auth/profile'),
 };

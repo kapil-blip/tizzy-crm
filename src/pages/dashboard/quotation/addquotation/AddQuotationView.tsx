@@ -24,12 +24,13 @@ import { COLORS } from '../../../../assets/themes/colors.ts';
 import { quotationsApi } from '../../../../services/apiservices/quotationsApi.ts';
 import { leadsApi } from '../../../../services/apiservices/leadsApi.ts';
 import type { CheckDomainResponse } from '../../../../services';
-import { useAppDispatch } from '../../../../store/hooks';
+import { useAppDispatch, useAppSelector } from '../../../../store/hooks';
 import {
   hideLoader,
   showLoader,
   showToast,
 } from '../../../../store/slices/viewSlice';
+import { hasPermission } from '../../../../utils/Utils';
 
 type PlanDetail = {
   id: number;
@@ -142,6 +143,9 @@ const AddQuotationView = () => {
   const dispatch = useAppDispatch();
   const quotationId = route.params?.quotationId as string | number | undefined;
   const isEdit = quotationId != null && quotationId !== '';
+  const permissions = useAppSelector(state => state.auth.permissions);
+  const canAddQuotations = hasPermission(permissions, 'quotations', 'add');
+  const canEditQuotations = hasPermission(permissions, 'quotations', 'edit');
 
   const [lead, setLead] = useState<any>(null);
   const [companyName, setCompanyName] = useState('');
@@ -260,6 +264,28 @@ const AddQuotationView = () => {
   };
 
   useEffect(() => {
+    if (isEdit && !canEditQuotations) {
+      dispatch(
+        showToast({
+          message: 'You do not have permission to edit quotations.',
+          type: 'error',
+        }),
+      );
+      navigation.goBack();
+      return;
+    }
+
+    if (!isEdit && !canAddQuotations) {
+      dispatch(
+        showToast({
+          message: 'You do not have permission to add quotations.',
+          type: 'error',
+        }),
+      );
+      navigation.goBack();
+      return;
+    }
+
     const loadForm = async () => {
       dispatch(showLoader({ transparent: true }));
       try {
@@ -269,8 +295,8 @@ const AddQuotationView = () => {
         } else if (formResponse.data) {
           setCreateFormData(formResponse.data);
           if (!isEdit) {
-            if (formResponse.data.sample?.deal_type) {
-              setOrderType(formResponse.data.sample.deal_type);
+            if (formResponse.data.sample?.order_type) {
+              setOrderType(formResponse.data.sample.order_type);
             }
             if (formResponse.data.sample?.salutation) {
               setTitle(formResponse.data.sample.salutation);
@@ -283,7 +309,10 @@ const AddQuotationView = () => {
             quotationId,
           );
           if (detailResponse.success && detailResponse.data?.quotation) {
-            applyQuotation(detailResponse.data.quotation);
+            const quotation = Array.isArray(detailResponse.data.quotation)
+              ? detailResponse.data.quotation[0]
+              : detailResponse.data.quotation;
+            if (quotation) applyQuotation(quotation);
           } else {
             dispatch(
               showToast({
@@ -307,31 +336,74 @@ const AddQuotationView = () => {
     };
 
     loadForm();
-  }, [dispatch, isEdit, quotationId]);
+  }, [
+    dispatch,
+    isEdit,
+    quotationId,
+    canAddQuotations,
+    canEditQuotations,
+    navigation,
+  ]);
 
   const fetchLeadDetails = async (leadId: number | string) => {
     try {
-      // setLeadLoading(true);
-      const response = await leadsApi.getLeadById(leadId);
-      console.log('Lead details response:', response);
+      const response = await quotationsApi.getCreateFormData({ lead_id: Number(leadId) });
+
       if (response.success === false) {
-        Alert.alert('Error', response.message || 'Failed to fetch lead details');
+        Alert.alert(
+          'Error',
+          response.message || 'Failed to fetch lead details',
+        );
         return;
       }
-      const leadDetails = response.data?.lead ?? response.data;
-      applyLeadFields(leadDetails);
-      applyLeadPlans(leadDetails);
+
+      const data = response.data;
+      const prefill = data?.prefill ?? data?.sample;
+
+      if (!prefill) return;
+
+      setCompanyName(prefill.company_name ?? '');
+      setGstin(prefill.gstin ?? '');
+      setTitle(prefill.salutation ?? '');
+      setName(prefill.name ?? '');
+      setEmail(prefill.email ?? '');
+      setMobileCode(
+        String(prefill.mobile_code ?? '91').replace(/^\+/, ''),
+      );
+      setMobile(prefill.mobile ?? '');
+
+      setDomain(prefill.domain_name || prefill.domain || '');
+      setDomainOption(
+        prefill.domain_type === 'new'
+          ? NEW_DOMAIN
+          : prefill.domain_type === 'existing' ||
+            prefill.domain_name ||
+            prefill.domain
+            ? EXISTING_DOMAIN
+            : NO_DOMAIN,
+      );
+
+      setDomainSac(prefill.sac ?? '');
+      setDomainStart(toDisplayDate(prefill.domain_start));
+      setDomainEnd(toDisplayDate(prefill.domain_end));
+      setDomainRate(
+        prefill.domain_rate != null ? String(prefill.domain_rate) : '',
+      );
+
+      setDomainStatus(null);
+
+      // Use services returned by the API for the selected lead.
+
+      const serviceDetails = data?.lead?.services ?? [];
+      applyLeadPlans(serviceDetails);
+
+      setErrors({});
     } catch (error: any) {
-      console.log('Fetch lead details failed:', {
-        message: error?.message,
-        status: error?.response?.status,
-        data: error?.response?.data,
-      });
+      console.log('Fetch quotation lead details failed:', error);
       Alert.alert('Error', 'Unable to fetch lead details.');
-    } finally {
-      // setLeadLoading(false);
     }
   };
+
 
   const applyLeadFields = (leadData: any) => {
     setCompanyName(leadData?.company_name ?? '');
@@ -351,32 +423,29 @@ const AddQuotationView = () => {
     }));
   };
 
-  const applyLeadPlans = (leadData: any) => {
-    const details = (leadData?.our_service_plan_detail ?? []).filter(
-      (item: any) => item && item.is_info !== true,
-    );
-    if (!details.length) {
+  const applyLeadPlans = (services: any[]) => {
+    if (!services?.length) {
       setPlans([{ ...createEmptyPlan(), id: 1 }]);
       setErrors(prev => ({ ...prev, plans: undefined }));
       return;
     }
-
+  
     setPlans(
-      details.map((item: any, index: number) => ({
+      services.map((item: any, index: number) => ({
         id: item.id ?? Date.now() + index,
         fromServiceId: item.id ?? null,
-        providerId: item.provider_id ?? item.provider?.id ?? null,
-        provider: item.provider?.name ?? '',
-        planId: item.plan_id ?? item.plan?.id ?? null,
-        plan: item.plan?.name ?? '',
+        providerId: item.provider_id != null ? Number(item.provider_id) : item.provider?.id ?? null,
+        provider: item.provider_name ?? item.provider?.name ?? '',
+        planId: item.plan_id != null ? Number(item.plan_id) : item.plan?.id ?? null,
+        plan: item.plan_name ?? item.plan?.name ?? '',
         billingCycle: item.quote_period ?? '',
-        startDate: '',
+        startDate: toDisplayDate(item.billing_start_date),
         sku: item.sku ?? item.plan?.slug ?? '',
         quantity: item.quantity != null ? String(item.quantity) : '',
-        rate:
-          item.rate != null && item.rate !== '' ? String(item.rate) : '',
+        rate: item.rate != null && item.rate !== '' ? String(item.rate) : '',
       })),
     );
+  
     setErrors(prev => ({ ...prev, plans: undefined }));
   };
 
@@ -414,10 +483,10 @@ const AddQuotationView = () => {
         response.success && response.data
           ? response.data
           : {
-              ok: false,
-              available: false,
-              message: response.message || 'Unable to verify domain',
-            },
+            ok: false,
+            available: false,
+            message: response.message || 'Unable to verify domain',
+          },
       );
     } catch {
       setDomainStatus({
@@ -468,10 +537,14 @@ const AddQuotationView = () => {
   };
 
   const getDealTypeOptions = () => {
-    const dealType = createFormData?.options?.deal_type;
+    const dealType =
+      createFormData?.options?.order_type ?? createFormData?.options?.deal_type;
     if (!dealType) return [{ value: 'new', label: 'New' }];
     if (Array.isArray(dealType)) {
-      return dealType.map((item: string) => ({ value: item, label: item }));
+      return dealType.map((item: any) => ({
+        value: item.order_type ?? item.value ?? item,
+        label: item.label ?? String(item),
+      }));
     }
     return Object.entries(dealType).map(([value, label]) => ({
       value,
@@ -503,12 +576,16 @@ const AddQuotationView = () => {
       return createFormData?.providers ?? [];
     }
     if (dropdown.type === 'plan') {
-      const current = plans.find(item => item.id === dropdown.planId);
-      if (current?.providerId == null) return [];
-      return (
-        createFormData?.plans?.[String(current.providerId)] ??
-        createFormData?.plans?.[current.providerId] ??
-        []
+      const current = plans.find(
+        item => String(item.id) === String(dropdown.planId),
+      );
+
+      const providerId = current?.providerId ?? current?.provider_id;
+
+      if (providerId == null) return [];
+
+      return (createFormData?.plans ?? []).filter(
+        (item: any) => String(item.provider_id) === String(providerId),
       );
     }
     if (dropdown.type === 'billingCycle') {
@@ -522,7 +599,7 @@ const AddQuotationView = () => {
       setTitle(value);
     } else if (dropdown.type === 'lead') {
       setLead(value);
-      applyLeadFields(value);
+      // applyLeadFields(value);
       fetchLeadDetails(value.id);
     } else if (dropdown.type === 'orderType') {
       setOrderType(value?.value ?? value);
@@ -535,14 +612,14 @@ const AddQuotationView = () => {
         prev.map(item =>
           item.id === dropdown.planId
             ? {
-                ...item,
-                providerId: value.id,
-                provider: value.name,
-                planId: null,
-                plan: '',
-                sku: '',
-                rate: '',
-              }
+              ...item,
+              providerId: value.id,
+              provider: value.name,
+              planId: null,
+              plan: '',
+              sku: '',
+              rate: '',
+            }
             : item,
         ),
       );
@@ -552,12 +629,12 @@ const AddQuotationView = () => {
         prev.map(item =>
           item.id === dropdown.planId
             ? {
-                ...item,
-                planId: value.id,
-                plan: value.name,
-                sku: value.sku ?? '',
-                rate: value.rate != null ? String(value.rate) : '',
-              }
+              ...item,
+              planId: value.id,
+              plan: value.name,
+              sku: value.sku ?? '',
+              rate: value.rate != null ? String(value.rate) : '',
+            }
             : item,
         ),
       );
@@ -679,8 +756,15 @@ const AddQuotationView = () => {
     if (isEmpty(gstin)) next.gstin = REQUIRED_MSG;
     if (isEmpty(name)) next.name = REQUIRED_MSG;
     if (isEmpty(email)) next.email = REQUIRED_MSG;
-    if (isEmpty(discount)) next.discount = REQUIRED_MSG;
-    if (isEmpty(orderType)) next.orderType = REQUIRED_MSG;
+    if (isEmpty(discount)) {
+      next.discount = REQUIRED_MSG;
+    } else if (
+      Number(discount) > Number(createFormData?.max_discount ?? 0)
+    ) {
+      next.discount = `Discount cannot exceed ${createFormData?.max_discount}%.`;
+    } else if (Number(discount) < 0) {
+      next.discount = 'Discount cannot be negative.';
+    } if (isEmpty(orderType)) next.orderType = REQUIRED_MSG;
 
     const planErrors: Record<number, PlanFieldError> = {};
     plans.forEach(item => {
@@ -771,14 +855,23 @@ const AddQuotationView = () => {
     } catch {
       dispatch(
         showToast({
-          message: `Something went wrong while ${
-            isEdit ? 'updating' : 'saving'
-          } quotation.`,
+          message: `Something went wrong while ${isEdit ? 'updating' : 'saving'
+            } quotation.`,
           type: 'error',
         }),
       );
     } finally {
       dispatch(hideLoader());
+    }
+  };
+
+  const handleDiscountBlur = () => {
+    if (isEmpty(discount)) return;
+
+    const maxDiscount = Number(createFormData?.max_discount ?? 0);
+
+    if (Number(discount) > maxDiscount) {
+      setDiscount(String(maxDiscount));
     }
   };
 
@@ -1015,9 +1108,8 @@ const AddQuotationView = () => {
           {renderDropdownField(
             'Lead',
             lead
-              ? `${lead.company_name || lead.name || 'Unnamed Lead'}${
-                  lead.company_name && lead.name ? ` - ${lead.name}` : ''
-                }`
+              ? `${lead.company_name || lead.name || 'Unnamed Lead'}${lead.company_name && lead.name ? ` - ${lead.name}` : ''
+              }`
               : '',
             'Select lead',
             'lead',
@@ -1167,12 +1259,24 @@ const AddQuotationView = () => {
               style={styles.input}
               value={discount}
               onChangeText={value => {
-                setDiscount(value);
+                if (!/^\d*\.?\d*$/.test(value)) return;
+
+                const maxDiscount = Number(createFormData?.max_discount ?? 0);
+
+                if (value !== '' && Number(value) > maxDiscount) {
+                  setDiscount(String(maxDiscount));
+                } else {
+                  setDiscount(value);
+                }
+
                 clearError('discount');
               }}
               keyboardType="decimal-pad"
               placeholderTextColor="#9AAAC0"
             />
+            <Text style={styles.helperText}>
+              Maximum allowed discount: {createFormData?.max_discount ?? 0}%
+            </Text>
             {renderError(errors.discount)}
           </View>
 
@@ -1373,7 +1477,9 @@ const AddQuotationView = () => {
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator
             >
+              {console.log('Dropdown items:', getDropdownItems())}
               {(getDropdownItems() ?? []).map((item: any, index: number) => {
+
                 const isLead = dropdown.type === 'lead';
                 const key =
                   item?.id != null
@@ -1390,11 +1496,10 @@ const AddQuotationView = () => {
                   >
                     <Text style={styles.optionText}>
                       {isLead
-                        ? `${item.company_name || item.name || 'Unnamed Lead'}${
-                            item.company_name && item.name
-                              ? ` - ${item.name}`
-                              : ''
-                          }`
+                        ? `${item.company_name || item.name || 'Unnamed Lead'}${item.company_name && item.name
+                          ? ` - ${item.name}`
+                          : ''
+                        }`
                         : typeof item === 'object'
                           ? item.name ?? item.label ?? String(item.id)
                           : item}

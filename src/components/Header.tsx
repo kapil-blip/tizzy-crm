@@ -11,11 +11,16 @@ import {
 import type { SvgProps } from 'react-native-svg';
 import Icon from './Icon';
 import { COLORS } from '../assets/themes/colors';
+import BellIcon from '../assets/images/bellicon.svg';
+import { useAppSelector } from '../store/hooks';
+import { navigate } from '../navigation/NavigationService';
 
 type SvgIconComponent = React.ComponentType<SvgProps>;
 
 type HeaderProps = {
   title: string;
+  /** When set, replaces the default title text (e.g. avatar + name row). */
+  titleContent?: React.ReactNode;
 
   leftIconType?: 'back' | 'menu';
   rightIconName?: string;
@@ -27,6 +32,9 @@ type HeaderProps = {
   rightIconAssetType?: 'auto' | 'svg' | 'image';
 
   rightBadgeCount?: number;
+
+  /** Shows notification + chat icons (Home-style) on the right. */
+  showNotificationAndChat?: boolean;
 
   hideRightIcon?: boolean;
   hideLeftIcon?: boolean;
@@ -75,8 +83,13 @@ function renderHeaderAsset(
   );
 }
 
+function formatBadgeCount(count: number) {
+  return count > 99 ? '99+' : String(count);
+}
+
 export default function Header({
   title,
+  titleContent,
 
   // IMPORTANT:
   // No default icon anymore
@@ -90,6 +103,7 @@ export default function Header({
   rightIconAssetType: _rightIconAssetType = 'auto',
 
   rightBadgeCount = 0,
+  showNotificationAndChat = false,
 
   hideRightIcon = false,
   hideLeftIcon = false,
@@ -99,6 +113,10 @@ export default function Header({
   onRightIconLayout,
 }: HeaderProps) {
   const rightIconRef = useRef<View>(null);
+  const unreadCount = useAppSelector(
+    state => state.notifications.unreadCount,
+  );
+  const chatUnreadCount = useAppSelector(state => state.chat.unreadCount);
 
   const leftIconName =
     leftIconType === 'back'
@@ -123,6 +141,7 @@ export default function Header({
    */
   const hasRightIcon =
     !hideRightIcon &&
+    !showNotificationAndChat &&
     (!!rightIconName || !!rightIconAsset);
 
   const handleRightIconLayout = () => {
@@ -172,14 +191,68 @@ export default function Header({
         ) : null}
 
         {/* TITLE */}
-        <Text
-          style={[
-            styles.title,
-            !hasLeftIcon && styles.titleNoLeftIcon,
-          ]}
-        >
-          {title}
-        </Text>
+        {titleContent ? (
+          <View
+            style={[
+              styles.titleContent,
+              !hasLeftIcon && styles.titleNoLeftIcon,
+            ]}
+          >
+            {titleContent}
+          </View>
+        ) : (
+          <Text
+            style={[
+              styles.title,
+              !hasLeftIcon && styles.titleNoLeftIcon,
+            ]}
+          >
+            {title}
+          </Text>
+        )}
+
+        {showNotificationAndChat ? (
+          <View style={styles.alertActions}>
+            <Pressable
+              style={({ pressed }) => [
+                styles.alertIconButton,
+                { opacity: pressed ? 0.5 : 1 },
+              ]}
+              onPress={() => navigate('Notification', {})}
+            >
+              <BellIcon width={24} height={24} color="#4C4C5C" />
+              {unreadCount > 0 ? (
+                <View style={styles.badgeWrap}>
+                  <Text style={styles.badgeText}>
+                    {formatBadgeCount(unreadCount)}
+                  </Text>
+                </View>
+              ) : null}
+            </Pressable>
+
+            <Pressable
+              style={({ pressed }) => [
+                styles.alertIconButton,
+                { opacity: pressed ? 0.5 : 1 },
+              ]}
+              onPress={() => navigate('Chat', {})}
+            >
+              <Icon
+                family="Ionicons"
+                name="chatbubble-ellipses-outline"
+                size={25}
+                color="#30343B"
+              />
+              {chatUnreadCount > 0 ? (
+                <View style={styles.badgeWrap}>
+                  <Text style={styles.badgeText}>
+                    {formatBadgeCount(chatUnreadCount)}
+                  </Text>
+                </View>
+              ) : null}
+            </Pressable>
+          </View>
+        ) : null}
 
         {/* RIGHT ICON */}
         {hasRightIcon ? (
@@ -211,9 +284,7 @@ export default function Header({
             {rightBadgeCount > 0 ? (
               <View style={styles.badgeWrap}>
                 <Text style={styles.badgeText}>
-                  {rightBadgeCount > 99
-                    ? '99+'
-                    : rightBadgeCount}
+                  {formatBadgeCount(rightBadgeCount)}
                 </Text>
               </View>
             ) : null}
@@ -231,7 +302,6 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 12,
     backgroundColor: COLORS.WHITE,
-
     borderBottomWidth: 1,
     borderBottomColor: '#f1f5f9',
   },
@@ -250,6 +320,21 @@ const styles = StyleSheet.create({
     marginRight: 10,
   },
 
+  alertActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginLeft: 8,
+  },
+
+  alertIconButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
   title: {
     color: '#2C3139',
     flex: 1,
@@ -259,6 +344,12 @@ const styles = StyleSheet.create({
     fontSize: 24,
     lineHeight: 32,
     letterSpacing: 0,
+  },
+
+  titleContent: {
+    flex: 1,
+    minWidth: 0,
+    justifyContent: 'center',
   },
 
   titleNoLeftIcon: {

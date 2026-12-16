@@ -38,12 +38,13 @@ import type {
   LeadDocumentUpload,
   ProviderPlan,
 } from '../../../../services';
-import { useAppDispatch } from '../../../../store/hooks';
+import { useAppDispatch, useAppSelector } from '../../../../store/hooks';
 import {
   hideLoader,
   showLoader,
   showToast,
 } from '../../../../store/slices/viewSlice';
+import { hasPermission } from '../../../../utils/Utils';
 
 type Contact = {
   name: string;
@@ -57,11 +58,15 @@ const EMPTY_CONTACT: Contact = { name: '', designation: '', email: '', mobile: '
 type CurrentService = {
   domain: string;
   providerId: number | null;
+  providerName: string;
+  planId: number | null;
+  planName: string;
   plan: ProviderPlan | null;
   quantity: string;
   rate: string;
   renewalDate: string;
 };
+
 
 const EMPTY_CURRENT_SERVICE: CurrentService = {
   domain: '',
@@ -70,24 +75,35 @@ const EMPTY_CURRENT_SERVICE: CurrentService = {
   quantity: '',
   rate: '',
   renewalDate: '',
+  providerName: '',
+  planId: null,
+  planName: '',
 };
 
 type OurService = {
+  id?: number | null;
   providerId: number | null;
+  providerName: string;
+  planId: number | null;
+  planName: string;
   plan: ProviderPlan | null;
   quantity: string;
-  renewalDate: string;
   quotePeriod: string;
   sku: string;
+  rate: string;
 };
 
 const EMPTY_OUR_SERVICE: OurService = {
+  id: null,
   providerId: null,
   plan: null,
   quantity: '1',
-  renewalDate: '',
   quotePeriod: 'Yearly',
   sku: '',
+  rate: '',
+  providerName: '',
+  planId: null,
+  planName: '',
 };
 
 type Dropdown = {
@@ -99,6 +115,11 @@ type Dropdown = {
 type TabType = 'Overview' | 'Follow-up' | 'Services';
 
 const TABS: TabType[] = ['Overview', 'Follow-up', 'Services'];
+
+const FOLLOW_UP_TYPE_OPTIONS = [
+  { value: 'call', label: 'Call' },
+  { value: 'meeting', label: 'Meeting' },
+];
 const GSTIN_REGEX = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 const NO_DOMAIN = 'No domain';
 const EXISTING_DOMAIN = 'Already have domain';
@@ -147,11 +168,36 @@ const prepareDocumentsForUpload = async (docs: LeadDocumentUpload[]) => {
 
 const toDisplayDate = (value?: string | null) => {
   if (!value) return '';
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+
   const date = match
-    ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+    ? new Date(
+        Number(match[1]),
+        Number(match[2]) - 1,
+        Number(match[3]),
+      )
     : new Date(value);
-  return Number.isNaN(date.getTime()) ? '' : formatDisplayDate(date);
+
+  return Number.isNaN(date.getTime())
+    ? ''
+    : formatDisplayDate(date);
+};
+
+const parseFollowUpTime = (value?: string | null) => {
+  if (!value) return null;
+
+  const match = /(?:T|\s)(\d{1,2}):(\d{2})/.exec(value);
+  if (!match) return null;
+
+  const hours24 = Number(match[1]);
+  const minutes = match[2];
+
+  return {
+    hour: String(hours24 % 12 || 12).padStart(2, '0'),
+    minute: minutes,
+    period: hours24 >= 12 ? 'PM' : 'AM',
+  };
 };
 
 const FieldLabel = ({ label, required }: { label: string; required?: boolean }) => (
@@ -246,9 +292,10 @@ const SelectInput = ({
 export default function AddLeadView() {
   const route = useRoute<any>();
   const leadId = route.params?.leadId as number | string | undefined;
+  const initialTab = route.params?.initialTab;
 
-  const [activeTab, setActiveTab] =
-    useState<TabType>('Overview');
+
+  const [activeTab, setActiveTab] = useState<TabType>(initialTab === 'Follow-up' ? 'Follow-up' : 'Overview',);
 
   const [salutation, setSalutation] = useState('');
   const [name, setName] = useState('');
@@ -278,9 +325,64 @@ export default function AddLeadView() {
   const [dropdown, setDropdown] = useState<Dropdown | null>(null);
   const [documentType, setDocumentType] = useState(DOCUMENT_TYPES[0]);
   const [documents, setDocuments] = useState<LeadDocumentUpload[]>([]);
-  const [contacts, setContacts] = useState<Contact[]>([{ ...EMPTY_CONTACT }]);
+  const [contacts, setContacts] = useState<Contact[]>([]);
+  const [contactDraft, setContactDraft] = useState<Contact | null>(null);
+
+  const user = useAppSelector((state) => state.auth.user);
+  const permissions = useAppSelector(state => state.auth.permissions);
+  const canEditLeads = hasPermission(permissions, 'leads', 'edit');
+  const canAddFollowUps = hasPermission(permissions, 'follow_ups', 'add');
+  const canEditFollowUps = hasPermission(permissions, 'follow_ups', 'edit');
+  const canShowFollowUpTab = canAddFollowUps || canEditFollowUps;
+  const canAssignLead = ['admin', 'super admin'].includes(
+    user?.role?.trim().toLowerCase() ?? '',
+  );
+
+  const isFollowUpOnly = initialTab === 'Follow-up';
+  const isUnauthorizedEdit = Boolean(leadId && !canEditLeads && !isFollowUpOnly);
+  const isUnauthorizedFollowUp = Boolean(
+    isFollowUpOnly && !canAddFollowUps && !canEditFollowUps,
+  );
+
+  const visibleTabs = TABS.filter(
+    tab => tab !== 'Follow-up' || canShowFollowUpTab,
+  );
 
   useEffect(() => {
+    if (!isUnauthorizedEdit) return;
+
+    dispatch(
+      showToast({
+        message: 'You do not have permission to edit leads.',
+        type: 'error',
+      }),
+    );
+    goBack();
+  }, [isUnauthorizedEdit, dispatch]);
+
+  useEffect(() => {
+    if (!isUnauthorizedFollowUp) return;
+
+    dispatch(
+      showToast({
+        message: 'You do not have permission to add or edit follow-ups.',
+        type: 'error',
+      }),
+    );
+    goBack();
+  }, [isUnauthorizedFollowUp, dispatch]);
+
+  useEffect(() => {
+    if (activeTab === 'Follow-up' && !canShowFollowUpTab) {
+      setActiveTab('Overview');
+    }
+  }, [activeTab, canShowFollowUpTab]);
+
+  useEffect(() => {
+    if (isUnauthorizedEdit) {
+      return;
+    }
+
     const fetchCreateLeadData = async () => {
       dispatch(showLoader({ transparent: true }));
       try {
@@ -308,8 +410,21 @@ export default function AddLeadView() {
             return;
           }
 
-          const findPlan = (pid?: number | null, planId?: number | null) =>
-            (pid ? apiOptions.plans[pid]?.find(item => item.id === planId) : null) ?? null;
+          const findPlan = (
+            providerId?: number | null,
+            planId?: number | null,
+            item?: any,
+          ): ProviderPlan | null => {
+            const plans = providerId
+              ? apiOptions.plans[Number(providerId)] ?? []
+              : [];
+
+            return (
+              plans.find(plan => Number(plan.id) === Number(planId)) ??
+              item?.plan ??
+              null
+            );
+          };
           const domainInfo =
             lead.domain && typeof lead.domain === 'object' ? lead.domain : null;
           const domainType = domainInfo?.domain_type ?? lead.domain_type;
@@ -335,8 +450,38 @@ export default function AddLeadView() {
           setLeadSource(lead.lead_source ?? '');
           setSourceType(lead.lead_bifurcation ?? '');
           setLeadReference(lead.assigned_to ?? '');
-          setFollowUpDate(toDisplayDate(lead.follow_up_date));
-          setFollowUpNote(lead.follow_up_note ?? '');
+          const followUpDetail = lead.follow_up_detail;
+
+const existingFollowUpDate =
+  followUpDetail?.follow_up_date ??
+  lead.follow_up_date_raw ??
+  lead.follow_up_date;
+
+setFollowUpDate(toDisplayDate(existingFollowUpDate));
+
+const existingTime = parseFollowUpTime(existingFollowUpDate);
+
+if (existingTime) {
+  setFollowUpHour(existingTime.hour);
+  setFollowUpMinute(existingTime.minute);
+  setFollowUpPeriod(existingTime.period);
+}
+
+setFollowUpNote(
+  followUpDetail?.follow_up_note ?? lead.follow_up_note ?? '',
+);
+
+          setFollowUpType(
+            (followUpDetail?.follow_up_type ?? lead.follow_up_type ?? 'call')
+              .trim()
+              .toLowerCase() === 'meeting'
+              ? 'meeting'
+              : 'call',
+          );
+
+          setMeetingLink(
+            followUpDetail?.meeting_link ?? lead.meeting_link ?? '',
+          );
 
           setDomainOption(
             domainType === 'new'
@@ -355,33 +500,63 @@ export default function AddLeadView() {
             toDisplayDate(domainInfo?.domain_renewal_date ?? lead.domain_renewal_date),
           );
 
-          const leadOurServices = lead.services?.filter(item => !item.is_info) ?? [];
-          if (leadOurServices.length) {
-            setOurServices(
-              leadOurServices.map(item => ({
-                providerId: item.provider_id ?? null,
-                plan: findPlan(item.provider_id, item.plan_id),
-                quantity: String(item.quantity ?? 1),
-                renewalDate: toDisplayDate(item.renewal_date),
-                quotePeriod: item.quote_period || 'Yearly',
-                sku: item.sku ?? '',
-              })),
-            );
-          }
+          // const findPlan = (providerId?: number | null, planId?: number | null, item?: any) => {
+          //   const plans = providerId ? apiOptions.plans[providerId] ?? [] : [];
 
-          const infoServices = lead.services?.filter(item => item.is_info) ?? [];
-          if (infoServices.length) {
-            setCurrentServices(
-              infoServices.map(item => ({
+          //   return (
+          //     plans.find(plan => Number(plan.id) === Number(planId)) ??
+          //     item?.plan ??
+          //     null
+          //   );
+          // };
+
+          // Current Service (Info)
+          const currentServiceDetails = lead.current_service_info ?? [];
+
+          setCurrentServices(
+            currentServiceDetails.length
+              ? currentServiceDetails.map((item: any) => ({
                 domain: item.domain ?? '',
-                providerId: item.provider_id ?? null,
-                plan: findPlan(item.provider_id, item.plan_id),
+                providerId: item.provider_id != null ? Number(item.provider_id) : null,
+                providerName: item.provider?.name ?? item.provider_name ?? '',
+                planId: item.plan_id != null ? Number(item.plan_id) : null,
+                planName: item.plan?.name ?? item.plan_name ?? '',
+                plan: findPlan(item.provider_id, item.plan_id, item),
                 quantity: item.quantity != null ? String(item.quantity) : '',
-                rate: item.rate ? String(Number(item.rate)) : '',
+                rate: item.rate != null
+                  ? String(Number(item.rate))
+                  : item.rate_provider != null
+                    ? String(Number(item.rate_provider))
+                    : '',
                 renewalDate: toDisplayDate(item.renewal_date),
-              })),
-            );
-          }
+              }))
+              : [],
+          );
+
+          // Our Service
+          const ourServiceDetails = lead.our_service_plan_detail ?? [];
+
+
+          setOurServices(
+            ourServiceDetails.length
+              ? ourServiceDetails.map((item: any) => ({
+                id: item.id != null ? Number(item.id) : null,
+                providerId: item.provider_id != null ? Number(item.provider_id) : null,
+                providerName: item.provider?.name ?? item.provider_name ?? '',
+                planId: item.plan_id != null ? Number(item.plan_id) : null,
+                planName: item.plan?.name ?? item.plan_name ?? '',
+                plan: findPlan(item.provider_id, item.plan_id, item),
+                quantity: item.quantity != null ? String(item.quantity) : '1',
+                quotePeriod: item.quote_period ?? 'Yearly',
+                sku: item.sku ?? item.plan?.sku ?? '',
+                rate: item.rate != null
+                  ? String(Number(item.rate))
+                  : item.plan?.rate != null
+                    ? String(Number(item.plan.rate))
+                    : '',
+              }))
+              : [],
+          );
 
           if (lead.contacts?.length) {
             setContacts(
@@ -436,7 +611,7 @@ export default function AddLeadView() {
     };
 
     fetchCreateLeadData();
-  }, [dispatch, leadId]);
+  }, [dispatch, leadId, isUnauthorizedEdit]);
 
   const [countries, setCountries] = useState<string[]>([]);
   const [states, setStates] = useState<string[]>([]);
@@ -457,7 +632,7 @@ export default function AddLeadView() {
     leadsApi
       .getStates(country)
       .then(res => active && setStates(res.success && res.data ? res.data : []))
-      .catch(() => {});
+      .catch(() => { });
     return () => {
       active = false;
     };
@@ -471,7 +646,7 @@ export default function AddLeadView() {
     leadsApi
       .getCities(country, state)
       .then(res => active && setCities(res.success && res.data ? res.data : []))
-      .catch(() => {});
+      .catch(() => { });
     return () => {
       active = false;
     };
@@ -551,6 +726,30 @@ export default function AddLeadView() {
     );
   };
 
+  const openAddContact = () => {
+    setContactDraft({ ...EMPTY_CONTACT });
+  };
+
+  const updateContactDraft = (key: keyof Contact, value: string) => {
+    setContactDraft(prev => (prev ? { ...prev, [key]: value } : prev));
+  };
+
+  const saveContactModal = () => {
+    if (!contactDraft) return;
+    if (!contactDraft.name.trim()) {
+      dispatch(
+        showToast({
+          message: 'Contact name is required.',
+          type: 'error',
+        }),
+      );
+      return;
+    }
+
+    setContacts(prev => [...prev, { ...contactDraft }]);
+    setContactDraft(null);
+  };
+
   const pickDocuments = async () => {
     try {
       const files = await pick({
@@ -596,6 +795,21 @@ export default function AddLeadView() {
 
   const [followUpNote, setFollowUpNote] = useState('');
   const [followUpDate, setFollowUpDate] = useState('');
+  const [followUpType, setFollowUpType] = useState('call');
+  const [meetingLink, setMeetingLink] = useState('');
+  const [followUpHour, setFollowUpHour] = useState('09');
+const [followUpMinute, setFollowUpMinute] = useState('00');
+const [followUpPeriod, setFollowUpPeriod] = useState('AM');
+
+const HOURS = Array.from({ length: 12 }, (_, i) =>
+  String(i + 1).padStart(2, '0'),
+);
+
+const MINUTES = Array.from({ length: 60 }, (_, i) =>
+  String(i).padStart(2, '0'),
+);
+
+const PERIODS = ['AM', 'PM'];
   const [domain, setDomain] = useState('');
   const [domainChecking, setDomainChecking] = useState(false);
   const [domainStatus, setDomainStatus] = useState<CheckDomainResponse | null>(null);
@@ -641,10 +855,10 @@ export default function AddLeadView() {
           response.success && response.data
             ? response.data
             : {
-                ok: false,
-                available: false,
-                message: response.message || 'Unable to verify domain',
-              },
+              ok: false,
+              available: false,
+              message: response.message || 'Unable to verify domain',
+            },
         );
       } catch {
         if (requestId !== domainRequestIdRef.current) return;
@@ -689,9 +903,10 @@ export default function AddLeadView() {
     </View>
   );
 
-  const [ourServices, setOurServices] = useState<OurService[]>([
-    { ...EMPTY_OUR_SERVICE },
-  ]);
+  const [ourServices, setOurServices] = useState<OurService[]>([]);
+  const [ourServiceDraft, setOurServiceDraft] = useState<OurService | null>(
+    null,
+  );
 
   const updateOurService = (index: number, changes: Partial<OurService>) => {
     setOurServices(prev =>
@@ -699,19 +914,220 @@ export default function AddLeadView() {
     );
   };
 
-  const [currentServices, setCurrentServices] = useState<CurrentService[]>([
-    { ...EMPTY_CURRENT_SERVICE },
-  ]);
+  const removeOurService = async (index: number) => {
+    const service = ourServices[index];
+    if (!service) return;
 
-  const updateCurrentService = (index: number, changes: Partial<CurrentService>) => {
+    if (!leadId || !service.id) {
+      setOurServices(prev => prev.filter((_, i) => i !== index));
+      return;
+    }
+
+    dispatch(showLoader({ transparent: true }));
+    try {
+      const response = await leadsApi.deleteLeadService(leadId, service.id);
+      if (response.success) {
+        setOurServices(prev => prev.filter((_, i) => i !== index));
+        dispatch(
+          showToast({
+            message: response.message || 'Service removed successfully.',
+            type: 'success',
+          }),
+        );
+      } else {
+        dispatch(
+          showToast({
+            message: response.message || 'Unable to remove service.',
+            type: 'error',
+          }),
+        );
+      }
+    } catch {
+      dispatch(
+        showToast({
+          message: 'Something went wrong while removing service.',
+          type: 'error',
+        }),
+      );
+    } finally {
+      dispatch(hideLoader());
+    }
+  };
+
+  const openAddOurService = () => {
+    setOurServiceDraft({ ...EMPTY_OUR_SERVICE });
+  };
+
+  const updateOurServiceDraft = (changes: Partial<OurService>) => {
+    setOurServiceDraft(prev => (prev ? { ...prev, ...changes } : prev));
+  };
+
+  const saveOurServiceModal = () => {
+    if (!ourServiceDraft) return;
+    if (!ourServiceDraft.providerId || !ourServiceDraft.plan) {
+      dispatch(
+        showToast({
+          message: 'Select a service and plan.',
+          type: 'error',
+        }),
+      );
+      return;
+    }
+
+    setOurServices(prev => [...prev, { ...ourServiceDraft }]);
+    setOurServiceDraft(null);
+  };
+
+  const [currentServices, setCurrentServices] = useState<CurrentService[]>([]);
+  const [currentServiceDraft, setCurrentServiceDraft] =
+    useState<CurrentService | null>(null);
+
+  const updateCurrentService = (
+    index: number,
+    changes: Partial<CurrentService>,
+  ) => {
     setCurrentServices(prev =>
       prev.map((item, i) => (i === index ? { ...item, ...changes } : item)),
     );
   };
 
+  const openAddCurrentService = () => {
+    setCurrentServiceDraft({ ...EMPTY_CURRENT_SERVICE });
+  };
+
+  const updateCurrentServiceDraft = (changes: Partial<CurrentService>) => {
+    setCurrentServiceDraft(prev => (prev ? { ...prev, ...changes } : prev));
+  };
+
+  const saveCurrentServiceModal = () => {
+    if (!currentServiceDraft) return;
+    if (!currentServiceDraft.domain.trim() && !currentServiceDraft.providerId) {
+      dispatch(
+        showToast({
+          message: 'Enter a domain or select a service.',
+          type: 'error',
+        }),
+      );
+      return;
+    }
+
+    setCurrentServices(prev => [...prev, { ...currentServiceDraft }]);
+    setCurrentServiceDraft(null);
+  };
+
+  const formatFollowUpDateTime = (value: string) => {
+    const apiDate = toApiDate(value);
+    if (!apiDate) return '';
+  
+    let hours = Number(followUpHour) % 12;
+  
+    if (followUpPeriod === 'PM') {
+      hours += 12;
+    }
+  
+    const formattedHours = String(hours).padStart(2, '0');
+  
+    return `${apiDate} ${formattedHours}:${followUpMinute}:00`;
+  };
+
+  const getFollowUpTypeLabel = (value: string) =>
+    FOLLOW_UP_TYPE_OPTIONS.find(item => item.value === value)?.label || value;
+
   const handleSubmit = async () => {
     if (!leadId && activeTab !== 'Services') {
-      setActiveTab(activeTab === 'Overview' ? 'Follow-up' : 'Services');
+      if (activeTab === 'Overview') {
+        setActiveTab(canShowFollowUpTab ? 'Follow-up' : 'Services');
+      } else {
+        setActiveTab('Services');
+      }
+      return;
+    }
+
+    if (leadId && activeTab === 'Follow-up') {
+      if (!canAddFollowUps && !canEditFollowUps) {
+        dispatch(
+          showToast({
+            message: 'You do not have permission to add or edit follow-ups.',
+            type: 'error',
+          }),
+        );
+        return;
+      }
+      if (!followUpType.trim()) {
+        dispatch(
+          showToast({
+            message: 'Please select Follow Up Type.',
+            type: 'error',
+          }),
+        );
+        return;
+      }
+      if (!followUpDate.trim()) {
+        dispatch(
+          showToast({
+            message: 'Please select Follow Up Date.',
+            type: 'error',
+          }),
+        );
+        return;
+      }
+      if (followUpType === 'meeting' && !meetingLink.trim()) {
+        dispatch(
+          showToast({
+            message: 'Please enter meeting link.',
+            type: 'error',
+          }),
+        );
+        return;
+      }
+
+      dispatch(showLoader({ transparent: true }));
+      try {
+        const response = await leadsApi.saveFollowUp(leadId, {
+          follow_up_type: followUpType,
+          ...(followUpType === 'meeting'
+            ? { meeting_link: meetingLink.trim() }
+            : { meeting_link: '' }),
+          follow_up_date: formatFollowUpDateTime(followUpDate),
+          follow_up_note: followUpNote.trim(),
+        });
+
+        if (response.success) {
+          dispatch(
+            showToast({
+              message: response.message || 'Follow-up saved successfully.',
+              type: 'success',
+            }),
+          );
+          goBack();
+        } else {
+          dispatch(
+            showToast({
+              message: response.message || 'Unable to save follow-up.',
+              type: 'error',
+            }),
+          );
+        }
+      } catch {
+        dispatch(
+          showToast({
+            message: 'Something went wrong while saving follow-up.',
+            type: 'error',
+          }),
+        );
+      } finally {
+        dispatch(hideLoader());
+      }
+      return;
+    }
+
+    if (leadId && !canEditLeads) {
+      dispatch(
+        showToast({
+          message: 'You do not have permission to edit leads.',
+          type: 'error',
+        }),
+      );
       return;
     }
 
@@ -743,71 +1159,72 @@ export default function AddLeadView() {
       const isExistingDomain = domainOption === EXISTING_DOMAIN;
 
       const payload: CreateLeadPayload = {
-          customer_detail: {
-            salutation,
-            name: name.trim(),
-            designation,
-            email: email.trim(),
-            mobile_code: '91',
-            mobile: mobile.trim(),
-            company_name: companyName,
-            industry,
-            no_of_employees: employeeCount ? Number(employeeCount) : null,
-            gstin,
-            business_type: businessType,
-          },
-          address_information: {
-            mailing_address: address,
-            country,
-            state,
-            city,
-            pincode,
-          },
-          domain: {
-            domain_type: isNewDomain ? 'new' : isExistingDomain ? 'existing' : '',
-            domain: isNewDomain || isExistingDomain ? domain.trim().toLowerCase() : '',
-            domain_period: isNewDomain ? domainPeriod : '',
-            domain_rate: isNewDomain && domainRate ? Number(domainRate) : null,
-            sac: isNewDomain ? sac : '',
-            domain_start: isNewDomain ? toApiDate(domainStart) : '',
-            domain_end: isNewDomain ? toApiDate(domainEnd) : '',
-            domain_renewal_date: isExistingDomain ? toApiDate(domainRenewalDate) : '',
-          },
-          our_service_plan_detail: ourServices
-            .filter(item => item.providerId && item.plan)
-            .map(item => ({
-              provider_id: item.providerId as number,
-              plan_id: (item.plan as ProviderPlan).id,
-              quote_period: item.quotePeriod,
-              sku: item.sku || (item.plan as ProviderPlan).sku,
-              quantity: Number(item.quantity) || 1,
-              renewal_date: toApiDate(item.renewalDate),
-            })),
-          current_service_info:
-            businessType === 'existing'
-              ? currentServices
-                  .filter(item => item.domain.trim() || item.providerId)
-                  .map(item => ({
-                    domain: item.domain.trim().toLowerCase(),
-                    provider_id: item.providerId,
-                    plan_id: item.plan?.id ?? null,
-                    quantity: Number(item.quantity) || 1,
-                    rate: item.rate ? Number(item.rate) : null,
-                    renewal_date: toApiDate(item.renewalDate),
-                  }))
-              : [],
-          additional_contact: contacts.filter(item => item.name.trim()),
-          lead_specification: {
-            lead_priority: leadPriority,
-            lead_status: leadStatus,
-            lead_source: leadSource,
-            lead_bifurcation: sourceType,
-            assigned_to: leadReference,
-          },
-          follow_up_detail: {
-            follow_up_date: toApiDate(followUpDate),
+        customer_detail: {
+          salutation,
+          name: name.trim(),
+      designation,
+          email: email.trim(),
+          mobile_code: '91',
+          mobile: mobile.trim(),
+          company_name: companyName,
+      industry,
+          no_of_employees: employeeCount ? Number(employeeCount) : null,
+      gstin,
+          business_type: businessType,
+        },
+        address_information: {
+          mailing_address: address,
+      country,
+      state,
+      city,
+      pincode,
+        },
+        domain: {
+          domain_type: isNewDomain ? 'new' : isExistingDomain ? 'existing' : '',
+          domain: isNewDomain || isExistingDomain ? domain.trim().toLowerCase() : '',
+          domain_period: isNewDomain ? domainPeriod : '',
+          domain_rate: isNewDomain && domainRate ? Number(domainRate) : null,
+          sac: isNewDomain ? sac : '',
+          domain_start: isNewDomain ? toApiDate(domainStart) : '',
+          domain_end: isNewDomain ? toApiDate(domainEnd) : '',
+          domain_renewal_date: isExistingDomain ? toApiDate(domainRenewalDate) : '',
+        },
+        our_service_plan_detail: ourServices
+          .filter(item => item.providerId && item.plan)
+          .map(item => ({
+            provider_id: item.providerId as number,
+            plan_id: item.plan?.id ?? item.planId,
+            quote_period: item.quotePeriod,
+            sku: item.sku || (item.plan as ProviderPlan).sku,
+            quantity: Number(item.quantity) || 1,
+          })),
+        current_service_info:
+          businessType === 'existing'
+            ? currentServices
+              .filter(item => item.domain.trim() || item.providerId)
+              .map(item => ({
+                domain: item.domain.trim().toLowerCase(),
+                provider_id: item.providerId,
+                plan_id: item.plan?.id ?? item.planId ?? null, quantity: Number(item.quantity) || 1,
+                rate: item.rate ? Number(item.rate) : null,
+                renewal_date: toApiDate(item.renewalDate),
+              }))
+            : [],
+        additional_contact: contacts.filter(item => item.name.trim()),
+        lead_specification: {
+          lead_priority: leadPriority,
+          lead_status: leadStatus,
+          lead_source: leadSource,
+          lead_bifurcation: sourceType,
+          assigned_to: leadReference,
+        },
+        follow_up_detail: {
+          follow_up_type: followUpType,
+          meeting_link:
+            followUpType === 'meeting' ? meetingLink.trim() : '',
+            follow_up_date: formatFollowUpDateTime(followUpDate),
             follow_up_note: followUpNote,
-          },
+        },
       };
 
       const docsToSend = leadId
@@ -882,7 +1299,7 @@ export default function AddLeadView() {
         >
           {/* Tabs */}
           <View style={styles.tabsContainer}>
-            {TABS.map(tab => {
+            {visibleTabs.map(tab => {
               const active = activeTab === tab;
 
               return (
@@ -981,7 +1398,7 @@ export default function AddLeadView() {
               <SelectInput
                 label="Industry"
                 value={industry}
-                onPress={() => {}}
+                onPress={() => { }}
               />
 
               <FormInput
@@ -1085,13 +1502,13 @@ export default function AddLeadView() {
                   }
                 />
 
-                <SelectInput
+                {canAssignLead && <SelectInput
                   label="Assigned To"
                   value={leadReference}
                   onPress={() =>
                     openDropdown('Assigned To', options?.assignees, setLeadReference)
                   }
-                />
+                />}
               </View>
 
               {/* Additional Contact */}
@@ -1100,15 +1517,33 @@ export default function AddLeadView() {
                   Additional Contact
                 </Text>
 
-                <Pressable
-                  onPress={() =>
-                    setContacts(prev => [...prev, { ...EMPTY_CONTACT }])
-                  }
-                  hitSlop={10}
-                >
+                <Pressable onPress={openAddContact} hitSlop={10}>
                   <Text style={styles.addText}>+ Add Contact</Text>
                 </Pressable>
               </View>
+
+              {contacts.length === 0 ? (
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.emptyEntryCard,
+                    { opacity: pressed ? 0.75 : 1 },
+                  ]}
+                  onPress={openAddContact}
+                >
+                  <View style={styles.emptyEntryIconWrap}>
+                    <Icon
+                      family="Feather"
+                      name="user-plus"
+                      size={18}
+                      color="#0561B9"
+                    />
+                  </View>
+                  <Text style={styles.emptyEntryTitle}>No contacts added</Text>
+                  <Text style={styles.emptyEntrySubtitle}>
+                    Tap + Add Contact to add another contact person
+                  </Text>
+                </Pressable>
+              ) : null}
 
               {contacts.map((contact, index) => (
                 <View key={index} style={styles.leadSpecificationBox}>
@@ -1180,7 +1615,7 @@ export default function AddLeadView() {
                 <View style={styles.documentHeader}>
                   <View style={styles.documentIconTile}>
                     <Icon family="Feather" name="folder-plus" size={20} color="#0561B9" />
-                  </View>
+              </View>
 
                   <View style={styles.documentTextWrap}>
                     <Text style={styles.documentTitle}>Add Documents</Text>
@@ -1223,7 +1658,7 @@ export default function AddLeadView() {
                             {doc.name}
                           </Text>
                           <Text style={styles.fileType}>{doc.documentType}</Text>
-                        </View>
+              </View>
 
                         <Pressable
                           onPress={() =>
@@ -1247,6 +1682,69 @@ export default function AddLeadView() {
             <Text style={styles.followUpSectionTitle}>
               Follow Up Detail
             </Text>
+
+              {/* Follow Up Type */}
+              <View style={styles.followUpFieldContainer}>
+                <Text style={styles.followUpFieldLabel}>
+                  Follow Up Type
+                </Text>
+
+                <Pressable
+                  style={styles.followUpDateInput}
+                  onPress={() =>
+                    openDropdown(
+                      'Follow Up Type',
+                      FOLLOW_UP_TYPE_OPTIONS.map(item => item.label),
+                      selected => {
+                        const matched = FOLLOW_UP_TYPE_OPTIONS.find(
+                          item => item.label === selected,
+                        );
+                        const nextType = matched?.value || 'call';
+                        setFollowUpType(nextType);
+                        if (nextType !== 'meeting') {
+                          setMeetingLink('');
+                        }
+                      },
+                    )
+                  }
+                  accessibilityRole="button"
+                  accessibilityLabel="Select follow up type"
+                >
+                  <Text
+                    style={[
+                      styles.followUpDateText,
+                      !!followUpType && styles.dateValueText,
+                    ]}
+                  >
+                    {getFollowUpTypeLabel(followUpType) || 'Select type'}
+                  </Text>
+
+                  <Icon
+                    family="Feather"
+                    name="chevron-down"
+                    size={18}
+                    color="#9AA9BF"
+                  />
+                </Pressable>
+              </View>
+
+              {followUpType === 'meeting' ? (
+                <View style={styles.followUpFieldContainer}>
+                  <Text style={styles.followUpFieldLabel}>
+                    Meeting Link
+                  </Text>
+
+                  <TextInput
+                    value={meetingLink}
+                    onChangeText={setMeetingLink}
+                    placeholder="Enter meeting link"
+                    placeholderTextColor="#A0AABD"
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    style={styles.followUpTextInput}
+                  />
+                </View>
+              ) : null}
         
             {/* Follow Up Date */}
             <View style={styles.followUpFieldContainer}>
@@ -1256,18 +1754,18 @@ export default function AddLeadView() {
         
               <Pressable
                 style={styles.followUpDateInput}
-                onPress={() =>
-                  setDatePicker({
-                    title: 'Follow Up Date',
-                    value: followUpDate,
-                    onSelect: setFollowUpDate,
-                  })
-                }
+                  onPress={() =>
+                    setDatePicker({
+                      title: 'Follow Up Date',
+                      value: followUpDate,
+                      onSelect: setFollowUpDate,
+                    })
+                  }
                 accessibilityRole="button"
                 accessibilityLabel="Select follow up date"
               >
-                <Text style={[styles.followUpDateText, !!followUpDate && styles.dateValueText]}>
-                  {followUpDate || 'dd/mm/yyyy'}
+                  <Text style={[styles.followUpDateText, !!followUpDate && styles.dateValueText]}>
+                    {followUpDate || 'dd/mm/yyyy'}
                 </Text>
         
                 <Icon
@@ -1277,6 +1775,46 @@ export default function AddLeadView() {
                   color={COLORS.PRIMARY}
                 />
               </Pressable>
+              </View>
+              <View style={styles.followUpFieldContainer}>
+  <Text style={styles.followUpFieldLabel}>
+    Follow Up Time
+  </Text>
+
+  <View style={{ flexDirection: 'row', gap: 8 }}>
+    <View style={{ flex: 1 }}>
+      <SelectInput
+        label=""
+        value={followUpHour}
+        placeholder="Hour"
+        onPress={() =>
+          openDropdown('Select Hour', HOURS, setFollowUpHour)
+        }
+      />
+    </View>
+
+    <View style={{ flex: 1 }}>
+      <SelectInput
+        label=""
+        value={followUpMinute}
+        placeholder="Minute"
+        onPress={() =>
+          openDropdown('Select Minute', MINUTES, setFollowUpMinute)
+        }
+      />
+    </View>
+
+    <View style={{ flex: 1 }}>
+      <SelectInput
+        label=""
+        value={followUpPeriod}
+        placeholder="AM/PM"
+        onPress={() =>
+          openDropdown('Select AM/PM', PERIODS, setFollowUpPeriod)
+        }
+      />
+    </View>
+  </View>
             </View>
         
             {/* Add Note */}
@@ -1286,8 +1824,8 @@ export default function AddLeadView() {
               </Text>
         
               <TextInput
-                value={followUpNote}
-                onChangeText={setFollowUpNote}
+                  value={followUpNote}
+                  onChangeText={setFollowUpNote}
                 placeholder="Quick Note....."
                 placeholderTextColor="#A0AABD"
                 multiline
@@ -1301,62 +1839,62 @@ export default function AddLeadView() {
 {activeTab === 'Services' && (
   <>
     <Text style={styles.followUpSectionTitle}>
-      Domain
+                Domain
     </Text>
 
     <View style={styles.servicesFieldContainer}>
       <Text style={styles.servicesFieldLabel}>
-        Domain option
+                  Domain option
+                </Text>
+
+                <Pressable
+                  style={styles.servicesDateInput}
+                  onPress={() =>
+                    openDropdown('Domain option', DOMAIN_OPTIONS, handleDomainOptionSelect)
+                  }
+                >
+                  <Text style={[styles.selectText, styles.servicesSelectText]}>
+                    {domainOption}
+                  </Text>
+                  <Icon family="Feather" name="chevron-down" size={18} color="#9AA9BF" />
+                </Pressable>
+              </View>
+
+              {domainOption !== NO_DOMAIN && (
+                <View style={styles.servicesFieldContainer}>
+                  <Text style={styles.servicesFieldLabel}>
+                    Domain Name
       </Text>
 
-      <Pressable
-        style={styles.servicesDateInput}
-        onPress={() =>
-          openDropdown('Domain option', DOMAIN_OPTIONS, handleDomainOptionSelect)
-        }
-      >
-        <Text style={[styles.selectText, styles.servicesSelectText]}>
-          {domainOption}
-        </Text>
-        <Icon family="Feather" name="chevron-down" size={18} color="#9AA9BF" />
-      </Pressable>
-    </View>
+      <TextInput
+                    value={domain}
+                    onChangeText={handleDomainChange}
+        style={styles.servicesTextInput}
+                    placeholder="example.com"
+        placeholderTextColor="#9BA6B7"
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    spellCheck={false}
+                  />
 
-    {domainOption !== NO_DOMAIN && (
-      <View style={styles.servicesFieldContainer}>
-        <Text style={styles.servicesFieldLabel}>
-          Domain Name
-        </Text>
+                  {domainOption === NEW_DOMAIN && (
+                    <>
+                      {domainChecking ? (
+                        <Text style={[styles.domainStatusText, styles.domainChecking]}>
+                          Checking...
+                        </Text>
+                      ) : domainStatus ? (
+                        <Text
+                          style={[
+                            styles.domainStatusText,
+                            domainStatus.available ? styles.domainAvailable : styles.domainUnavailable,
+                          ]}
+                        >
+                          {domainStatus.message}
+                        </Text>
+                      ) : null}
 
-        <TextInput
-          value={domain}
-          onChangeText={handleDomainChange}
-          style={styles.servicesTextInput}
-          placeholder="example.com"
-          placeholderTextColor="#9BA6B7"
-          autoCapitalize="none"
-          autoCorrect={false}
-          spellCheck={false}
-        />
-
-        {domainOption === NEW_DOMAIN && (
-          <>
-            {domainChecking ? (
-              <Text style={[styles.domainStatusText, styles.domainChecking]}>
-                Checking...
-              </Text>
-            ) : domainStatus ? (
-              <Text
-                style={[
-                  styles.domainStatusText,
-                  domainStatus.available ? styles.domainAvailable : styles.domainUnavailable,
-                ]}
-              >
-                {domainStatus.message}
-              </Text>
-            ) : null}
-
-            <Pressable
+                      {/* <Pressable
               style={styles.checkAvailability}
               onPress={() => {
                 if (!domain.trim()) {
@@ -1368,344 +1906,440 @@ export default function AddLeadView() {
               hitSlop={8}
             >
               <Text style={styles.addText}>Check Availability</Text>
-            </Pressable>
-          </>
-        )}
-      </View>
-    )}
-
-    {domainOption === EXISTING_DOMAIN &&
-      renderDateField('Renewal Date', domainRenewalDate, setDomainRenewalDate)}
-
-    {domainOption === NEW_DOMAIN && (
-      <>
-        <View style={styles.servicesFieldContainer}>
-          <Text style={styles.servicesFieldLabel}>
-            Period
-          </Text>
-
-          <Pressable
-            style={styles.servicesDateInput}
-            onPress={() =>
-              openDropdown('Period', options?.domain_period, setDomainPeriod)
-            }
-          >
-            <Text style={[styles.selectText, styles.servicesSelectText]}>
-              {domainPeriod}
-            </Text>
-            <Icon family="Feather" name="chevron-down" size={18} color="#9AA9BF" />
-          </Pressable>
-        </View>
-
-        <View style={styles.servicesFieldContainer}>
-          <Text style={styles.servicesFieldLabel}>
-            Rate
-          </Text>
-
-          <TextInput
-            value={domainRate}
-            onChangeText={setDomainRate}
-            style={styles.servicesTextInput}
-            keyboardType="numeric"
-            placeholderTextColor="#9BA6B7"
-          />
-        </View>
-
-        <View style={styles.servicesFieldContainer}>
-          <Text style={styles.servicesFieldLabel}>
-            SAC
-          </Text>
-
-          <TextInput
-            value={sac}
-            onChangeText={setSac}
-            style={styles.servicesTextInput}
-            placeholderTextColor="#9BA6B7"
-          />
-        </View>
-
-        {renderDateField('Domain Start', domainStart, setDomainStart)}
-        {renderDateField('Domain End', domainEnd, setDomainEnd)}
-      </>
-    )}
-
-    {/* Choose Business */}
-    <Text style={[styles.followUpSectionTitle, styles.sectionGap]}>
-      Choose Business
-    </Text>
-
-    <View style={styles.radioRow}>
-      {BUSINESS_TYPES.map(item => {
-        const selected = businessType === item.value;
-        return (
-          <Pressable
-            key={item.value}
-            style={styles.radioOption}
-            onPress={() => setBusinessType(item.value)}
-            accessibilityRole="radio"
-            accessibilityState={{ selected }}
-          >
-            <View style={[styles.radioOuter, selected && styles.radioOuterActive]}>
-              {selected && <View style={styles.radioInner} />}
-            </View>
-            <Text style={styles.radioText}>{item.label}</Text>
-          </Pressable>
-        );
-      })}
+            </Pressable> */}
+                    </>
+                  )}
     </View>
+              )}
 
-    {/* Current Service (Info) */}
-    {businessType === 'existing' && (
-      <>
-        <View style={[styles.additionalHeader, styles.sectionGap]}>
-          <Text style={styles.sectionTitleNoMargin}>
-            Current Service (Info)
-          </Text>
+              {domainOption === EXISTING_DOMAIN &&
+                renderDateField('Renewal Date', domainRenewalDate, setDomainRenewalDate)}
 
-          <Pressable
-            onPress={() =>
-              setCurrentServices(prev => [...prev, { ...EMPTY_CURRENT_SERVICE }])
-            }
-            hitSlop={10}
-          >
-            <Text style={styles.addText}>+ Add Service</Text>
-          </Pressable>
-        </View>
+              {domainOption === NEW_DOMAIN && (
+                <>
+    <View style={styles.servicesFieldContainer}>
+      <Text style={styles.servicesFieldLabel}>
+                      Period
+                    </Text>
 
-        <Text style={styles.currentServiceHint}>
-          For information only — what they use with another vendor. Add Tizzy plans below to quote.
-        </Text>
-
-        {currentServices.map((item, index) => {
-          const itemProvider = options?.providers.find(
-            provider => provider.id === item.providerId,
-          );
-          const itemPlans = item.providerId
-            ? options?.plans[item.providerId] ?? []
-            : [];
-
-          return (
-            <View key={index} style={styles.leadSpecificationBox}>
-              <View style={styles.additionalHeader}>
-                <Text style={styles.sectionTitleNoMargin}>
-                  Service {index + 1}
-                </Text>
-
-                <Pressable
-                  onPress={() =>
-                    setCurrentServices(prev => prev.filter((_, i) => i !== index))
-                  }
-                  hitSlop={10}
-                >
-                  <Text style={styles.addText}>REMOVE</Text>
-                </Pressable>
-              </View>
-
-              <FormInput
-                label="Domain Name"
-                value={item.domain}
-                onChangeText={value => updateCurrentService(index, { domain: value })}
-                placeholder="Domain Name"
-                autoCapitalize="none"
-              />
-
-              <SelectInput
-                label="Tizzy Service"
-                value={itemProvider?.name ?? ''}
-                placeholder="Select Service"
-                onPress={() =>
-                  openDropdown(
-                    'Tizzy Service',
-                    options?.providers.map(provider => provider.name),
-                    value => {
-                      const provider = options?.providers.find(p => p.name === value);
-                      if (provider && provider.id !== item.providerId) {
-                        updateCurrentService(index, { providerId: provider.id, plan: null });
+                    <Pressable
+                      style={styles.servicesDateInput}
+                      onPress={() =>
+                        openDropdown('Period', options?.domain_period, setDomainPeriod)
                       }
-                    },
-                  )
-                }
-              />
+                    >
+                      <Text style={[styles.selectText, styles.servicesSelectText]}>
+                        {domainPeriod}
+                      </Text>
+                      <Icon family="Feather" name="chevron-down" size={18} color="#9AA9BF" />
+                    </Pressable>
+                  </View>
 
-              <SelectInput
-                label="Plan Name"
-                value={item.plan?.name ?? ''}
-                placeholder="Plan Name"
-                onPress={() => {
-                  if (!item.providerId) {
-                    dispatch(showToast({ message: 'Select a service first.', type: 'info' }));
-                    return;
-                  }
-                  openDropdown(
-                    'Plan Name',
-                    itemPlans.map(p => p.name),
-                    value =>
-                      updateCurrentService(index, {
-                        plan: itemPlans.find(p => p.name === value) ?? null,
-                      }),
-                  );
-                }}
-              />
-
-              <FormInput
-                label="No of Users"
-                value={item.quantity}
-                onChangeText={value => updateCurrentService(index, { quantity: value })}
-                placeholder="Quantity"
-                keyboardType="numeric"
-              />
-
-              <FormInput
-                label="Current Price"
-                value={item.rate}
-                onChangeText={value => updateCurrentService(index, { rate: value })}
-                placeholder="Price"
-                keyboardType="numeric"
-              />
-
-              <View style={styles.fieldContainer}>
-                <FieldLabel label="Renewal Date" />
-
-                <Pressable
-                  style={styles.selectInput}
-                  onPress={() =>
-                    setDatePicker({
-                      title: 'Renewal Date',
-                      value: item.renewalDate,
-                      onSelect: value => updateCurrentService(index, { renewalDate: value }),
-                    })
-                  }
-                >
-                  <Text style={[styles.selectText, !item.renewalDate && styles.selectPlaceholder]}>
-                    {item.renewalDate || 'dd/mm/yyyy'}
-                  </Text>
-                  <Icon family="Feather" name="calendar" size={16} color={COLORS.PRIMARY} />
-                </Pressable>
-              </View>
-            </View>
-          );
-        })}
-      </>
-    )}
-
-    {/* Our Service */}
-    <View style={[styles.additionalHeader, styles.sectionGap]}>
-      <Text style={styles.sectionTitleNoMargin}>
-        Our Service
+                  <View style={styles.servicesFieldContainer}>
+                    <Text style={styles.servicesFieldLabel}>
+                      Rate
       </Text>
 
-      <Pressable
-        onPress={() => setOurServices(prev => [...prev, { ...EMPTY_OUR_SERVICE }])}
-        hitSlop={10}
-      >
-        <Text style={styles.addText}>+ Add Service</Text>
-      </Pressable>
+      <TextInput
+                      value={domainRate}
+                      onChangeText={setDomainRate}
+        style={styles.servicesTextInput}
+                      keyboardType="numeric"
+        placeholderTextColor="#9BA6B7"
+      />
     </View>
 
-    {ourServices.map((item, index) => {
-      const itemProvider = options?.providers.find(
-        provider => provider.id === item.providerId,
-      );
-      const itemPlans = item.providerId
-        ? options?.plans[item.providerId] ?? []
-        : [];
+    <View style={styles.servicesFieldContainer}>
+      <Text style={styles.servicesFieldLabel}>
+                      SAC
+      </Text>
 
-      return (
-        <View key={index} style={styles.leadSpecificationBox}>
-          <View style={styles.additionalHeader}>
-            <Text style={styles.sectionTitleNoMargin}>
-              Service {index + 1}
-            </Text>
+      <TextInput
+                      value={sac}
+                      onChangeText={setSac}
+        style={styles.servicesTextInput}
+        placeholderTextColor="#9BA6B7"
+      />
+    </View>
 
-            <Pressable
-              onPress={() =>
-                setOurServices(prev => prev.filter((_, i) => i !== index))
-              }
-              hitSlop={10}
-            >
-              <Text style={styles.addText}>REMOVE</Text>
-            </Pressable>
-          </View>
+                  {renderDateField('Domain Start', domainStart, setDomainStart)}
+                  {renderDateField('Domain End', domainEnd, setDomainEnd)}
+                </>
+              )}
 
-          <SelectInput
-            label="Services"
-            value={itemProvider?.name ?? ''}
-            onPress={() =>
-              openDropdown(
-                'Services',
-                options?.providers.map(provider => provider.name),
-                value => {
-                  const provider = options?.providers.find(p => p.name === value);
-                  if (provider && provider.id !== item.providerId) {
-                    updateOurService(index, { providerId: provider.id, plan: null, sku: '' });
-                  }
-                },
-              )
-            }
-          />
+              {/* Choose Business */}
+              <Text style={[styles.followUpSectionTitle, styles.sectionGap]}>
+                Choose Business
+      </Text>
 
-          <SelectInput
-            label="Plan"
-            value={item.plan?.name ?? ''}
-            onPress={() => {
-              if (!item.providerId) {
-                dispatch(showToast({ message: 'Select a service first.', type: 'info' }));
-                return;
-              }
-              openDropdown(
-                'Plan',
-                itemPlans.map(p => p.name),
-                value => {
-                  const selectedPlan = itemPlans.find(p => p.name === value) ?? null;
-                  updateOurService(index, {
-                    plan: selectedPlan,
-                    sku: selectedPlan?.sku ?? '',
-                  });
-                },
-              );
-            }}
-          />
+              <View style={styles.radioRow}>
+                {BUSINESS_TYPES.map(item => {
+                  const selected = businessType === item.value;
+                  return (
+      <Pressable
+                      key={item.value}
+                      style={styles.radioOption}
+                      onPress={() => setBusinessType(item.value)}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected }}
+                    >
+                      <View style={[styles.radioOuter, selected && styles.radioOuterActive]}>
+                        {selected && <View style={styles.radioInner} />}
+                      </View>
+                      <Text style={styles.radioText}>{item.label}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
 
-          <View style={styles.fieldContainer}>
-            <FieldLabel label="Renewal Date" />
+              {/* Current Service (Info) */}
+              {businessType === 'existing' && (
+                <>
+                  <View style={[styles.additionalHeader, styles.sectionGap]}>
+                    <Text style={styles.sectionTitleNoMargin}>
+                      Current Service (Info)
+                    </Text>
 
-            <Pressable
-              style={styles.selectInput}
-              onPress={() =>
-                setDatePicker({
-                  title: 'Renewal Date',
-                  value: item.renewalDate,
-                  onSelect: value => updateOurService(index, { renewalDate: value }),
-                })
-              }
-            >
-              <Text style={[styles.selectText, !item.renewalDate && styles.selectPlaceholder]}>
-                {item.renewalDate || 'dd/mm/yyyy'}
-              </Text>
-              <Icon family="Feather" name="calendar" size={16} color={COLORS.PRIMARY} />
-            </Pressable>
-          </View>
+                    <Pressable onPress={openAddCurrentService} hitSlop={10}>
+                      <Text style={styles.addText}>+ Add Service</Text>
+                    </Pressable>
+                  </View>
 
-          <View style={styles.fieldContainer}>
-            <FieldLabel label="Rate" />
+                  <Text style={styles.currentServiceHint}>
+                    For information only — what they use with another vendor. Add Tizzy plans below to quote.
+                  </Text>
 
-            <View style={styles.selectInput}>
-              <Text style={styles.selectText}>{item.plan ? `₹${item.plan.rate}` : ''}</Text>
-              <Text style={styles.selectText}>Per User / Per Year</Text>
-            </View>
-          </View>
+                  {currentServices.length === 0 ? (
+                    <Pressable
+                      style={({ pressed }) => [
+                        styles.emptyEntryCard,
+                        { opacity: pressed ? 0.75 : 1 },
+                      ]}
+                      onPress={openAddCurrentService}
+                    >
+                      <View style={styles.emptyEntryIconWrap}>
+                        <Icon
+                          family="Feather"
+                          name="briefcase"
+                          size={18}
+                          color="#0561B9"
+                        />
+                      </View>
+                      <Text style={styles.emptyEntryTitle}>
+                        No current services added
+                      </Text>
+                      <Text style={styles.emptyEntrySubtitle}>
+                        Tap + Add Service to add their existing vendor service
+                      </Text>
+                    </Pressable>
+                  ) : null}
 
-          <FormInput
-            label="Quantity"
-            value={item.quantity}
-            onChangeText={value => updateOurService(index, { quantity: value })}
-            keyboardType="numeric"
-          />
-        </View>
-      );
-    })}
-  </>
-)}
+                  {currentServices.map((item, index) => {
+                    const itemProvider = options?.providers.find(
+                      provider => provider.id === item.providerId,
+                    );
+                    const itemPlans = item.providerId
+                      ? options?.plans[item.providerId] ?? []
+                      : [];
+
+                    return (
+                      <View key={index} style={styles.leadSpecificationBox}>
+                        <View style={styles.additionalHeader}>
+                          <Text style={styles.sectionTitleNoMargin}>
+                            Service {index + 1}
+                          </Text>
+
+                          <Pressable
+                            onPress={() =>
+                              setCurrentServices(prev =>
+                                prev.filter((_, i) => i !== index),
+                              )
+                            }
+                            hitSlop={10}
+                          >
+                            <Text style={styles.addText}>REMOVE</Text>
+                          </Pressable>
+                        </View>
+
+                        <FormInput
+                          label="Domain Name"
+                          value={item.domain}
+                          onChangeText={value =>
+                            updateCurrentService(index, { domain: value })
+                          }
+                          placeholder="Domain Name"
+                          autoCapitalize="none"
+                        />
+
+                        <SelectInput
+                          label="Tizzy Service"
+                          value={item.providerName || itemProvider?.name || ''}
+                          placeholder="Select Service"
+                          onPress={() =>
+                            openDropdown(
+                              'Tizzy Service',
+                              options?.providers.map(provider => provider.name),
+                              value => {
+                                const provider = options?.providers.find(
+                                  p => p.name === value,
+                                );
+
+                                if (
+                                  provider &&
+                                  provider.id !== item.providerId
+                                ) {
+                                  updateCurrentService(index, {
+                                    providerId: provider.id,
+                                    providerName: provider.name,
+                                    plan: null,
+                                    planId: null,
+                                    planName: '',
+                                  });
+                                }
+                              },
+                            )
+                          }
+                        />
+
+                        <SelectInput
+                          label="Plan Name"
+                          value={item.planName || item.plan?.name || ''}
+                          placeholder="Plan Name"
+                          onPress={() => {
+                            if (!item.providerId) {
+                              dispatch(
+                                showToast({
+                                  message: 'Select a service first.',
+                                  type: 'info',
+                                }),
+                              );
+                              return;
+                            }
+
+                            openDropdown(
+                              'Plan Name',
+                              itemPlans.map(p => p.name),
+                              value => {
+                                const selectedPlan =
+                                  itemPlans.find(p => p.name === value) ?? null;
+
+                                updateCurrentService(index, {
+                                  plan: selectedPlan,
+                                  planId: selectedPlan?.id ?? null,
+                                  planName: selectedPlan?.name ?? '',
+                                });
+                              },
+                            );
+                          }}
+                        />
+
+                        <FormInput
+                          label="No of Users"
+                          value={item.quantity}
+                          onChangeText={value =>
+                            updateCurrentService(index, { quantity: value })
+                          }
+                          placeholder="Quantity"
+                          keyboardType="numeric"
+                        />
+
+                        <FormInput
+                          label="Current Price"
+                          value={item.rate}
+                          onChangeText={value =>
+                            updateCurrentService(index, { rate: value })
+                          }
+                          placeholder="Price"
+                          keyboardType="numeric"
+                        />
+
+                        <View style={styles.fieldContainer}>
+                          <FieldLabel label="Renewal Date" />
+
+                          <Pressable
+                            style={styles.selectInput}
+                            onPress={() =>
+                              setDatePicker({
+                                title: 'Renewal Date',
+                                value: item.renewalDate,
+                                onSelect: value =>
+                                  updateCurrentService(index, {
+                                    renewalDate: value,
+                                  }),
+                              })
+                            }
+                          >
+                            <Text
+                              style={[
+                                styles.selectText,
+                                !item.renewalDate && styles.selectPlaceholder,
+                              ]}
+                            >
+                              {item.renewalDate || 'dd/mm/yyyy'}
+                            </Text>
+                            <Icon
+                              family="Feather"
+                              name="calendar"
+                              size={16}
+                              color={COLORS.PRIMARY}
+                            />
+                          </Pressable>
+                        </View>
+                      </View>
+                    );
+                  })}
+                </>
+              )}
+
+              {/* Our Service */}
+              <View style={[styles.additionalHeader, styles.sectionGap]}>
+                <Text style={styles.sectionTitleNoMargin}>Our Service</Text>
+
+                <Pressable onPress={openAddOurService} hitSlop={10}>
+                  <Text style={styles.addText}>+ Add Service</Text>
+                </Pressable>
+              </View>
+
+              {ourServices.length === 0 ? (
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.emptyEntryCard,
+                    { opacity: pressed ? 0.75 : 1 },
+                  ]}
+                  onPress={openAddOurService}
+                >
+                  <View style={styles.emptyEntryIconWrap}>
+                    <Icon
+                      family="Feather"
+                      name="plus-circle"
+                      size={18}
+                      color="#0561B9"
+                    />
+                  </View>
+                  <Text style={styles.emptyEntryTitle}>No services added</Text>
+                  <Text style={styles.emptyEntrySubtitle}>
+                    Tap + Add Service to add a Tizzy plan to quote
+                  </Text>
+                </Pressable>
+              ) : null}
+
+              {ourServices.map((item, index) => {
+                const itemProvider = options?.providers.find(
+                  provider => provider.id === item.providerId,
+                );
+                const itemPlans = item.providerId
+                  ? options?.plans[item.providerId] ?? []
+                  : [];
+
+                return (
+                  <View key={index} style={styles.leadSpecificationBox}>
+                    <View style={styles.additionalHeader}>
+                      <Text style={styles.sectionTitleNoMargin}>
+                        Service {index + 1}
+                      </Text>
+
+                      <Pressable
+                        onPress={() => removeOurService(index)}
+                        hitSlop={10}
+                      >
+                        <Text style={styles.addText}>REMOVE</Text>
+                      </Pressable>
+                    </View>
+
+                    <SelectInput
+                      label="Services"
+                      value={item.providerName || itemProvider?.name || ''}
+                      onPress={() =>
+                        openDropdown(
+                          'Services',
+                          options?.providers.map(provider => provider.name),
+                          value => {
+                            const provider = options?.providers.find(
+                              p => p.name === value,
+                            );
+
+                            if (provider && provider.id !== item.providerId) {
+                              updateOurService(index, {
+                                providerId: provider.id,
+                                providerName: provider.name,
+                                plan: null,
+                                planId: null,
+                                planName: '',
+                                sku: '',
+                                rate: '',
+                              });
+                            }
+                          },
+                        )
+                      }
+                    />
+
+                    <SelectInput
+                      label="Plan"
+                      value={item.planName || item.plan?.name || ''}
+                      onPress={() => {
+                        if (!item.providerId) {
+                          dispatch(
+                            showToast({
+                              message: 'Select a service first.',
+                              type: 'info',
+                            }),
+                          );
+                          return;
+                        }
+
+                        openDropdown(
+                          'Plan',
+                          itemPlans.map(p => p.name),
+                          value => {
+                            const selectedPlan =
+                              itemPlans.find(p => p.name === value) ?? null;
+
+                            updateOurService(index, {
+                              plan: selectedPlan,
+                              planId: selectedPlan?.id ?? null,
+                              planName: selectedPlan?.name ?? '',
+                              sku: selectedPlan?.sku ?? '',
+                              rate:
+                                selectedPlan?.rate != null
+                                  ? String(Number(selectedPlan.rate))
+                                  : '',
+                            });
+                          },
+                        );
+                      }}
+                    />
+
+                    <View style={styles.fieldContainer}>
+                      <FieldLabel label="Rate" />
+
+                      <View style={styles.selectInput}>
+                        <Text style={styles.selectText}>
+                          {item.rate
+                            ? `₹${item.rate}`
+                            : item.plan?.rate != null
+                              ? `₹${item.plan.rate}`
+                              : ''}
+                        </Text>
+                        <Text style={styles.selectText}>
+                          Per User / Per Year
+                        </Text>
+                      </View>
+                    </View>
+
+                    <FormInput
+                      label="Quantity"
+                      value={item.quantity}
+                      onChangeText={value =>
+                        updateOurService(index, { quantity: value })
+                      }
+                      keyboardType="numeric"
+                    />
+                  </View>
+                );
+              })}
+            </>
+          )}
 
           {/* Bottom space for button */}
           <View style={styles.bottomSpacing} />
@@ -1720,12 +2354,433 @@ export default function AddLeadView() {
           onPress={handleSubmit}
         >
           <Text style={styles.submitButtonText}>
-            {leadId || activeTab === 'Services' ? 'Save Lead' : 'Next'}
+                {leadId && activeTab === 'Follow-up'
+                  ? 'Save Follow-Up'
+                  : leadId || activeTab === 'Services'
+                    ? 'Save Lead'
+                    : 'Next'}
           </Text>
         </Pressable>
       </View>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      <Modal
+        visible={!!contactDraft}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setContactDraft(null)}
+      >
+        <View style={styles.formModalOverlay}>
+          <KeyboardAvoidingView
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            style={{ width: '100%' }}
+          >
+            <View style={styles.formModalCard}>
+              <View style={styles.formModalHeader}>
+                <Text style={styles.formModalTitle}>
+                  Add Contact {contacts.length + 1}
+                </Text>
+                <Pressable
+                  style={styles.formModalCloseBtn}
+                  onPress={() => setContactDraft(null)}
+                  hitSlop={10}
+                >
+                  <Icon family="Feather" name="x" size={16} color="#5A6575" />
+                </Pressable>
+              </View>
+
+              <ScrollView
+                contentContainerStyle={styles.formModalBody}
+                keyboardShouldPersistTaps="handled"
+              >
+                <FormInput
+                  label="Name"
+                  value={contactDraft?.name ?? ''}
+                  onChangeText={value => updateContactDraft('name', value)}
+                />
+                <FormInput
+                  label="Email"
+                  value={contactDraft?.email ?? ''}
+                  onChangeText={value => updateContactDraft('email', value)}
+                  keyboardType="email-address"
+                />
+                <View style={styles.fieldContainer}>
+                  <Text style={styles.fieldLabel}>Mobile Number</Text>
+                  <View style={styles.phoneInputContainer}>
+                    <Pressable style={styles.countryCode}>
+                      <Text style={styles.countryCodeText}>+91</Text>
+                      <Icon
+                        family="Feather"
+                        name="chevron-down"
+                        size={15}
+                        color="#9AA9BF"
+                      />
+                    </Pressable>
+                    <TextInput
+                      value={contactDraft?.mobile ?? ''}
+                      onChangeText={value =>
+                        updateContactDraft('mobile', value)
+                      }
+                      keyboardType="phone-pad"
+                      style={styles.phoneInput}
+                    />
+                  </View>
+                </View>
+                <FormInput
+                  label="Designation"
+                  value={contactDraft?.designation ?? ''}
+                  onChangeText={value =>
+                    updateContactDraft('designation', value)
+                  }
+                />
+              </ScrollView>
+
+              <View style={styles.formModalFooter}>
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.formModalSecondaryBtn,
+                    { opacity: pressed ? 0.75 : 1 },
+                  ]}
+                  onPress={() => setContactDraft(null)}
+                >
+                  <Text style={styles.formModalSecondaryText}>Cancel</Text>
+                </Pressable>
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.formModalPrimaryBtn,
+                    { opacity: pressed ? 0.85 : 1 },
+                  ]}
+                  onPress={saveContactModal}
+                >
+                  <Text style={styles.formModalPrimaryText}>Done</Text>
+                </Pressable>
+              </View>
+            </View>
+          </KeyboardAvoidingView>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={!!currentServiceDraft}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setCurrentServiceDraft(null)}
+      >
+        <View style={styles.formModalOverlay}>
+          <KeyboardAvoidingView
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            style={{ width: '100%' }}
+          >
+            <View style={styles.formModalCard}>
+              <View style={styles.formModalHeader}>
+                <Text style={styles.formModalTitle}>
+                  Add Service {currentServices.length + 1}
+                </Text>
+                <Pressable
+                  style={styles.formModalCloseBtn}
+                  onPress={() => setCurrentServiceDraft(null)}
+                  hitSlop={10}
+                >
+                  <Icon family="Feather" name="x" size={16} color="#5A6575" />
+                </Pressable>
+              </View>
+
+              <ScrollView
+                contentContainerStyle={styles.formModalBody}
+                keyboardShouldPersistTaps="handled"
+              >
+                <FormInput
+                  label="Domain Name"
+                  value={currentServiceDraft?.domain ?? ''}
+                  onChangeText={value =>
+                    updateCurrentServiceDraft({ domain: value })
+                  }
+                  placeholder="Domain Name"
+                  autoCapitalize="none"
+                />
+                <SelectInput
+                  label="Tizzy Service"
+                  value={currentServiceDraft?.providerName ?? ''}
+                  placeholder="Select Service"
+                  onPress={() =>
+                    openDropdown(
+                      'Tizzy Service',
+                      options?.providers.map(provider => provider.name),
+                      value => {
+                        const provider = options?.providers.find(
+                          p => p.name === value,
+                        );
+                        if (
+                          provider &&
+                          provider.id !== currentServiceDraft?.providerId
+                        ) {
+                          updateCurrentServiceDraft({
+                            providerId: provider.id,
+                            providerName: provider.name,
+                            plan: null,
+                            planId: null,
+                            planName: '',
+                          });
+                        }
+                      },
+                    )
+                  }
+                />
+                <SelectInput
+                  label="Plan Name"
+                  value={
+                    currentServiceDraft?.planName ||
+                    currentServiceDraft?.plan?.name ||
+                    ''
+                  }
+                  placeholder="Plan Name"
+                  onPress={() => {
+                    const providerId = currentServiceDraft?.providerId;
+                    if (!providerId) {
+                      dispatch(
+                        showToast({
+                          message: 'Select a service first.',
+                          type: 'info',
+                        }),
+                      );
+                      return;
+                    }
+                    const itemPlans = options?.plans[providerId] ?? [];
+                    openDropdown(
+                      'Plan Name',
+                      itemPlans.map(p => p.name),
+                      value => {
+                        const selectedPlan =
+                          itemPlans.find(p => p.name === value) ?? null;
+                        updateCurrentServiceDraft({
+                          plan: selectedPlan,
+                          planId: selectedPlan?.id ?? null,
+                          planName: selectedPlan?.name ?? '',
+                        });
+                      },
+                    );
+                  }}
+                />
+                <FormInput
+                  label="No of Users"
+                  value={currentServiceDraft?.quantity ?? ''}
+                  onChangeText={value =>
+                    updateCurrentServiceDraft({ quantity: value })
+                  }
+                  placeholder="Quantity"
+                  keyboardType="numeric"
+                />
+                <FormInput
+                  label="Current Price"
+                  value={currentServiceDraft?.rate ?? ''}
+                  onChangeText={value =>
+                    updateCurrentServiceDraft({ rate: value })
+                  }
+                  placeholder="Price"
+                  keyboardType="numeric"
+                />
+                <View style={styles.fieldContainer}>
+                  <FieldLabel label="Renewal Date" />
+                  <Pressable
+                    style={styles.selectInput}
+                    onPress={() =>
+                      setDatePicker({
+                        title: 'Renewal Date',
+                        value: currentServiceDraft?.renewalDate ?? '',
+                        onSelect: value =>
+                          updateCurrentServiceDraft({ renewalDate: value }),
+                      })
+                    }
+                  >
+                    <Text
+                      style={[
+                        styles.selectText,
+                        !currentServiceDraft?.renewalDate &&
+                          styles.selectPlaceholder,
+                      ]}
+                    >
+                      {currentServiceDraft?.renewalDate || 'dd/mm/yyyy'}
+                    </Text>
+                    <Icon
+                      family="Feather"
+                      name="calendar"
+                      size={16}
+                      color={COLORS.PRIMARY}
+                    />
+                  </Pressable>
+                </View>
+              </ScrollView>
+
+              <View style={styles.formModalFooter}>
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.formModalSecondaryBtn,
+                    { opacity: pressed ? 0.75 : 1 },
+                  ]}
+                  onPress={() => setCurrentServiceDraft(null)}
+                >
+                  <Text style={styles.formModalSecondaryText}>Cancel</Text>
+                </Pressable>
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.formModalPrimaryBtn,
+                    { opacity: pressed ? 0.85 : 1 },
+                  ]}
+                  onPress={saveCurrentServiceModal}
+                >
+                  <Text style={styles.formModalPrimaryText}>Done</Text>
+                </Pressable>
+              </View>
+            </View>
+          </KeyboardAvoidingView>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={!!ourServiceDraft}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setOurServiceDraft(null)}
+      >
+        <View style={styles.formModalOverlay}>
+          <KeyboardAvoidingView
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            style={{ width: '100%' }}
+          >
+            <View style={styles.formModalCard}>
+              <View style={styles.formModalHeader}>
+                <Text style={styles.formModalTitle}>
+                  Add Service {ourServices.length + 1}
+                </Text>
+                <Pressable
+                  style={styles.formModalCloseBtn}
+                  onPress={() => setOurServiceDraft(null)}
+                  hitSlop={10}
+                >
+                  <Icon family="Feather" name="x" size={16} color="#5A6575" />
+                </Pressable>
+              </View>
+
+              <ScrollView
+                contentContainerStyle={styles.formModalBody}
+                keyboardShouldPersistTaps="handled"
+              >
+                <SelectInput
+                  label="Services"
+                  value={ourServiceDraft?.providerName ?? ''}
+                  onPress={() =>
+                    openDropdown(
+                      'Services',
+                      options?.providers.map(provider => provider.name),
+                      value => {
+                        const provider = options?.providers.find(
+                          p => p.name === value,
+                        );
+                        if (
+                          provider &&
+                          provider.id !== ourServiceDraft?.providerId
+                        ) {
+                          updateOurServiceDraft({
+                            providerId: provider.id,
+                            providerName: provider.name,
+                            plan: null,
+                            planId: null,
+                            planName: '',
+                            sku: '',
+                            rate: '',
+                          });
+                        }
+                      },
+                    )
+                  }
+                />
+                <SelectInput
+                  label="Plan"
+                  value={
+                    ourServiceDraft?.planName ||
+                    ourServiceDraft?.plan?.name ||
+                    ''
+                  }
+                  onPress={() => {
+                    const providerId = ourServiceDraft?.providerId;
+                    if (!providerId) {
+                      dispatch(
+                        showToast({
+                          message: 'Select a service first.',
+                          type: 'info',
+                        }),
+                      );
+                      return;
+                    }
+                    const itemPlans = options?.plans[providerId] ?? [];
+                    openDropdown(
+                      'Plan',
+                      itemPlans.map(p => p.name),
+                      value => {
+                        const selectedPlan =
+                          itemPlans.find(p => p.name === value) ?? null;
+                        updateOurServiceDraft({
+                          plan: selectedPlan,
+                          planId: selectedPlan?.id ?? null,
+                          planName: selectedPlan?.name ?? '',
+                          sku: selectedPlan?.sku ?? '',
+                          rate:
+                            selectedPlan?.rate != null
+                              ? String(Number(selectedPlan.rate))
+                              : '',
+                        });
+                      },
+                    );
+                  }}
+                />
+                <View style={styles.fieldContainer}>
+                  <FieldLabel label="Rate" />
+                  <View style={styles.selectInput}>
+                    <Text style={styles.selectText}>
+                      {ourServiceDraft?.rate
+                        ? `₹${ourServiceDraft.rate}`
+                        : ourServiceDraft?.plan?.rate != null
+                          ? `₹${ourServiceDraft.plan.rate}`
+                          : ''}
+                    </Text>
+                    <Text style={styles.selectText}>Per User / Per Year</Text>
+                  </View>
+                </View>
+                <FormInput
+                  label="Quantity"
+                  value={ourServiceDraft?.quantity ?? ''}
+                  onChangeText={value =>
+                    updateOurServiceDraft({ quantity: value })
+                  }
+                  keyboardType="numeric"
+                />
+              </ScrollView>
+
+              <View style={styles.formModalFooter}>
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.formModalSecondaryBtn,
+                    { opacity: pressed ? 0.75 : 1 },
+                  ]}
+                  onPress={() => setOurServiceDraft(null)}
+                >
+                  <Text style={styles.formModalSecondaryText}>Cancel</Text>
+                </Pressable>
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.formModalPrimaryBtn,
+                    { opacity: pressed ? 0.85 : 1 },
+                  ]}
+                  onPress={saveOurServiceModal}
+                >
+                  <Text style={styles.formModalPrimaryText}>Done</Text>
+                </Pressable>
+              </View>
+            </View>
+          </KeyboardAvoidingView>
+        </View>
+      </Modal>
 
       <Modal
         visible={!!dropdown}

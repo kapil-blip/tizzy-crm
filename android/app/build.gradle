@@ -51,6 +51,8 @@ react {
     // hermesFlags = ["-O", "-output-source-map"]
 
     /* Autolinking */
+//    nodeExecutableAndArgs = ["/usr/local/bin/node"]
+    nodeExecutableAndArgs = ["/opt/homebrew/bin/node"]
     autolinkLibrariesWithApp()
 }
 

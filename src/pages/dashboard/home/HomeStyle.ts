@@ -1,4 +1,5 @@
 import { StyleSheet } from 'react-native';
+import { COLORS } from '../../../assets/themes/colors';
 
 export default StyleSheet.create({
   screen: {
@@ -50,7 +51,7 @@ export default StyleSheet.create({
     shadowRadius: 7,
     zIndex: 10,
   },
-  
+
   headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -181,6 +182,65 @@ export default StyleSheet.create({
   },
 
   /* =========================
+     MONTHLY TARGET
+  ========================= */
+
+  monthlyTargetCard: {
+    backgroundColor: '#0561B9',
+    borderRadius: 16,
+    paddingVertical: 18,
+    paddingHorizontal: 18,
+    marginBottom: 21,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    overflow: 'hidden',
+  },
+
+  monthlyTargetInfo: {
+    flex: 1,
+    paddingRight: 14,
+  },
+
+  monthlyTargetTitle: {
+    color: '#FFFFFF',
+    fontFamily: 'BalooBhai2-SemiBold',
+    fontSize: 18,
+    lineHeight: 24,
+  },
+
+  monthlyTargetPeriod: {
+    color: 'rgba(255,255,255,0.85)',
+    fontFamily: 'BalooBhai2-Regular',
+    fontSize: 13,
+    lineHeight: 18,
+    marginTop: 2,
+  },
+
+  monthlyTargetAmount: {
+    color: '#FFFFFF',
+    fontFamily: 'BalooBhai2-SemiBold',
+    fontSize: 26,
+    lineHeight: 32,
+    marginTop: 10,
+  },
+
+  monthlyTargetStatus: {
+    color: 'rgba(255,255,255,0.9)',
+    fontFamily: 'BalooBhai2-Regular',
+    fontSize: 12,
+    lineHeight: 17,
+    marginTop: 6,
+  },
+
+  monthlyTargetProgressWrap: {
+    width: 72,
+    height: 72,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  /* =========================
      SECTION HEADER
   ========================= */
 
@@ -304,19 +364,19 @@ export default StyleSheet.create({
   },
 
   taskIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 9,
-
+    width: 36,
+    height: 36,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
   },
 
   taskTitle: {
     flex: 1,
-    marginLeft: 10,
+    marginLeft: 12,
     fontFamily: 'BalooBhai2-Regular',
-    fontSize: 18,
+    fontSize: 16,
     lineHeight: 21,
     color: '#1E1E1E',
   },
@@ -453,9 +513,7 @@ export default StyleSheet.create({
   teamAvatar: {
     width: 39,
     height: 39,
-
-    borderRadius: 20,
-
+    borderRadius: 30,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -553,20 +611,20 @@ export default StyleSheet.create({
      RECENT ACTIVITIES
   ========================= */
 
-  activitiesCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 10,
-    paddingHorizontal: 15,
-    paddingVertical: 11,
-    shadowColor: '#A8BCD1',
-    shadowOffset: {
-      width: 0,
-      height: 3,
-    },
-    shadowOpacity: 0.16,
-    shadowRadius: 7,
-    elevation: 3,
-  },
+  // activitiesCard: {
+  //   backgroundColor: '#FFFFFF',
+  //   borderRadius: 10,
+  //   paddingHorizontal: 15,
+  //   paddingVertical: 11,
+  //   shadowColor: '#A8BCD1',
+  //   shadowOffset: {
+  //     width: 0,
+  //     height: 3,
+  //   },
+  //   shadowOpacity: 0.16,
+  //   shadowRadius: 7,
+  //   elevation: 3,
+  // },
 
   activityRow: {
     flexDirection: 'row',
@@ -592,23 +650,23 @@ export default StyleSheet.create({
     zIndex: 2,
   },
 
-  activityLine: {
-    position: 'absolute',
+  // activityLine: {
+  //   position: 'absolute',
 
-    top: 33,
-    bottom: -1,
+  //   top: 33,
+  //   bottom: -1,
 
-    width: 1,
+  //   width: 1,
 
-    backgroundColor: '#E1E8F0',
-  },
+  //   backgroundColor: '#E1E8F0',
+  // },
 
-  activityContent: {
-    flex: 1,
+  // activityContent: {
+  //   flex: 1,
 
-    paddingLeft: 9,
-    paddingTop: 1,
-  },
+  //   paddingLeft: 9,
+  //   paddingTop: 1,
+  // },
 
   activityTitle: {
     fontFamily: 'BalooBhai2-Regular',
@@ -618,17 +676,166 @@ export default StyleSheet.create({
     color: '#3F4652',
   },
 
-  activityTime: {
-    fontFamily: 'BalooBhai2-Regular',
-    fontSize: 11,
-    lineHeight: 15,
+  // activityTime: {
+  //   fontFamily: 'BalooBhai2-Regular',
+  //   fontSize: 11,
+  //   lineHeight: 15,
 
-    color: '#9BA9BD',
+  //   color: '#9BA9BD',
 
-    marginTop: 2,
-  },
+  //   marginTop: 2,
+  // },
 
   bottomSpace: {
     height: 10,
+  },
+
+  card: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    padding: 16,
+    marginBottom: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderWidth: 1,
+    borderColor: '#E8EDF3',
+  },
+  left: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  iconContainer: {
+    width: 46,
+    height: 46,
+    borderRadius: 12,
+    backgroundColor: '#EAF4FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  info: {
+    flex: 1,
+    marginLeft: 12,
+  },
+  title: {
+    fontSize: 15,
+    fontFamily: 'BalooBhai2-Bold',
+    color: '#252B35',
+  },
+  subtitle: {
+    fontSize: 12,
+    fontFamily: 'BalooBhai2-Regular',
+    color: '#7B8492',
+    marginTop: 2,
+  },
+  checkInTime: {
+    fontSize: 12,
+    fontFamily: 'BalooBhai2-Regular',
+    color: '#7B8492',
+  },
+  timer: {
+    fontSize: 19,
+    fontFamily: 'BalooBhai2-Bold',
+    color: '#0565C9',
+    marginTop: 2,
+  },
+  button: {
+    backgroundColor: COLORS.CheckIn_BG,
+    paddingHorizontal: 17,
+    paddingVertical: 10,
+    borderRadius: 9,
+    marginLeft: 8,
+  },
+  checkOutButton: {
+    backgroundColor: '#E5484D',
+  },
+  disabledButton: {
+    opacity: 0.5,
+  },
+  buttonText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontFamily: 'BalooBhai2-Bold',
+  },
+  // activityItem: {
+  //   paddingVertical: 12,
+  // },
+  
+  // activityBorder: {
+  //   borderBottomWidth: 1,
+  //   borderBottomColor: COLORS.CARD_BORDER,
+  // },
+  
+  // activityContent: {
+  //   flex: 1,
+  // },
+  
+  // activityMessage: {
+  //   fontFamily: 'BalooBhai2-Medium',
+  //   fontSize: 14,
+  //   color: COLORS.BLACK,
+  // },
+  
+  activitiesCard: {
+    backgroundColor: COLORS.WHITE,
+    borderRadius: 14,
+    paddingHorizontal: 16,
+    paddingVertical: 18,
+    borderWidth: 1,
+    borderColor: '#E9EEF4',
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 5,
+  },
+  
+  activityItem: {
+    flexDirection: 'row',
+    minHeight: 72,
+  },
+  
+  activityTimeline: {
+    width: 40,
+    alignItems: 'center',
+    position: 'relative',
+  },
+  
+  activityLine: {
+    position: 'absolute',
+    top: 36,
+    bottom: 0,
+    width: 1.5,
+    backgroundColor: '#E3E8EE',
+  },
+  
+  activityIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 1,
+  },
+  
+  activityContent: {
+    flex: 1,
+    paddingLeft: 12,
+    paddingTop: 2,
+    paddingBottom: 18,
+  },
+  
+  activityMessage: {
+    fontFamily: 'BalooBhai2-Medium',
+    fontSize: 15,
+    color: '#343A40',
+  },
+  
+  activityTime: {
+    fontFamily: 'BalooBhai2-Regular',
+    fontSize: 12,
+    color: '#A0A9B4',
+    marginTop: 4,
   },
 });

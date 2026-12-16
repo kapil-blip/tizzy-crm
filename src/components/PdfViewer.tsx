@@ -17,6 +17,8 @@ import Icon from './Icon';
 export type PdfViewerSource = {
   uri: string;
   cache?: boolean;
+  headers?: Record<string, string>;
+
 };
 
 type PdfViewerMode = 'inline' | 'fullscreen';
@@ -31,7 +33,7 @@ type PdfViewerProps = {
   onLoadingChange?: (loading: boolean) => void;
   /** When provided, shows a download icon in the fullscreen modal header. */
   onDownload?: () => void;
-  onError?: () => void;
+  onError?: (error?: unknown) => void;
   containerStyle?: StyleProp<ViewStyle>;
 };
 
@@ -48,7 +50,7 @@ function PdfDocument({
   layout: LayoutSize;
   mode: PdfViewerMode;
   onLoadingChange?: (loading: boolean) => void;
-  onError?: () => void;
+  onError?: (error?: unknown) => void;
 }) {
   const isInline = mode === 'inline';
   const hasLayout = layout.width > 0 && layout.height > 0;
@@ -83,9 +85,10 @@ function PdfDocument({
       onLoadComplete={() => {
         if (isInline) onLoadingChange?.(false);
       }}
-      onError={() => {
+      onError={error => {
+        console.log('PdfViewer load error:', error);
         if (isInline) onLoadingChange?.(false);
-        onError?.();
+        onError?.(error);
       }}
     />
   );

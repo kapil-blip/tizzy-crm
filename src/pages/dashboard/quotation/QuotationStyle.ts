@@ -333,39 +333,39 @@ const styles = StyleSheet.create({
 
   /* ================= DROPDOWN ================= */
 
-  menuOverlay: {
-    flex: 1,
-  },
+  // menuOverlay: {
+  //   flex: 1,
+  // },
 
-  dropdownMenu: {
-    position: 'absolute',
+  // dropdownMenu: {
+  //   position: 'absolute',
 
-    top: 45,
-    right: 13,
+  //   top: 45,
+  //   right: 13,
 
-    width: 155,
+  //   width: 155,
 
-    backgroundColor: '#FFFFFF',
+  //   backgroundColor: '#FFFFFF',
 
-    borderRadius: 8,
+  //   borderRadius: 8,
 
-    borderWidth: 1,
-    borderColor: '#E1E5EA',
+  //   borderWidth: 1,
+  //   borderColor: '#E1E5EA',
 
-    paddingVertical: 5,
+  //   paddingVertical: 5,
 
-    zIndex: 20,
+  //   zIndex: 20,
 
-    elevation: 8,
+  //   elevation: 8,
 
-    shadowColor: '#000',
-    shadowOffset: {
-      width: 0,
-      height: 3,
-    },
-    shadowOpacity: 0.15,
-    shadowRadius: 6,
-  },
+  //   shadowColor: '#000',
+  //   shadowOffset: {
+  //     width: 0,
+  //     height: 3,
+  //   },
+  //   shadowOpacity: 0.15,
+  //   shadowRadius: 6,
+  // },
 
   dropdownItem: {
     height: 38,
@@ -675,7 +675,9 @@ const styles = StyleSheet.create({
     },
     shadowOpacity: 0.2,
     shadowRadius: 5,
+    zIndex: 20,
   },
+
   quotationCardBanner: {
     width: '100%',
     backgroundColor: '#075DB3',
@@ -789,6 +791,426 @@ const styles = StyleSheet.create({
   
   activeStatusTabText: {
     color: '#FFFFFF',
+  },
+  menuOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.04)',
+  },
+  
+  dropdownMenu: {
+    position: 'absolute',
+    width: 260,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    paddingHorizontal: 12,
+    paddingTop: 16,
+    paddingBottom: 10,
+    elevation: 12,
+    shadowColor: '#000000',
+    shadowOffset: {
+      width: 0,
+      height: 5,
+    },
+    shadowOpacity: 0.15,
+    shadowRadius: 12,
+  },
+  
+  menuSectionTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#222222',
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  
+  menuGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    marginBottom: 8,
+  },
+  
+  menuOption: {
+    width: '50%',
+    minHeight: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 5,
+    gap: 4,
+  },
+  
+  menuOptionText: {
+    fontSize: 12,
+    fontWeight: '400',
+    color: '#454545',
+    textAlign: 'center',
+  },
+  sendModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.60)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+  },
+  
+  sendModalContainer: {
+    width: '100%',
+    maxWidth: 720,
+    backgroundColor: COLORS.WHITE,
+    borderRadius: 17,
+    paddingHorizontal: 24,
+    paddingVertical: 25,
+  },
+  
+  sendModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 25,
+    marginRight:5
+  },
+  
+  sendModalTitle: {
+    fontSize: 21,
+    fontWeight: '700',
+    color: '#30343B',
+  },
+  sendModalCloseButton: {
+    position: 'absolute',
+    right: 0,
+    top: 0,
+  },
+  emailRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    marginBottom: 15,
+  },
+  
+  emailLabel: {
+    width: 32,
+    paddingTop: 8,
+    color: '#687386',
+    fontSize: 13,
+  },
+  
+  emailContent: {
+    flex: 1,
+  },
+  
+  emailChips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  
+  emailChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#EAF2FC',
+    borderRadius: 18,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+  },
+  
+  emailChipText: {
+    color: '#263238',
+    fontSize: 12,
+  },
+  
+  emailRemove: {
+    color: '#777E87',
+    fontSize: 17,
+    marginLeft: 7,
+  },
+  
+  emailInput: {
+    fontSize: 13,
+    color: '#30343B',
+    paddingVertical: 7,
+  },
+  
+  internalTeamTitle: {
+    color: '#858B94',
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 1,
+    marginTop: 8,
+    marginBottom: 10,
+    marginLeft: 32,
+  },
+  
+  emailSuggestions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginLeft: 32,
+  },
+  
+  emailSuggestion: {
+    backgroundColor: '#F5F7FA',
+    borderWidth: 1,
+    borderColor: '#DCE1E7',
+    borderRadius: 18,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+  },
+  
+  emailSuggestionText: {
+    color: '#424B57',
+    fontSize: 11,
+  },
+  
+  emailHint: {
+    marginLeft: 32,
+    color: '#9299A3',
+    fontSize: 11,
+    marginTop: 14,
+    marginBottom: 24,
+  },
+  
+  sendModalButton: {
+    alignSelf: 'center',
+    width: 128,
+    height: 42,
+    borderRadius: 24,
+    backgroundColor: COLORS.PRIMARY,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  
+  sendModalButtonText: {
+    color: COLORS.WHITE,
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  discountTabsContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#EAF2FC',
+    borderRadius: 30,
+    padding: 4,
+    marginTop: 14,
+    marginBottom: 12,
+  },
+  
+  discountTab: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 6,
+    borderRadius: 25,
+  },
+  
+  activeDiscountTab: {
+    backgroundColor: COLORS.WHITE,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 3,
+  },
+  
+  discountTabText: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: '#596575',
+  },
+  
+  activeDiscountTabText: {
+    color: COLORS.PRIMARY,
+    fontWeight: '600',
+  },
+
+  discountRequestMenuButton: {
+    marginTop: 4,
+    marginBottom: 4,
+    height: 42,
+    borderRadius: 10,
+    backgroundColor: COLORS.PRIMARY,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+  },
+
+  discountRequestMenuButtonText: {
+    color: COLORS.WHITE,
+    fontFamily: 'BalooBhai2-Medium',
+    fontWeight: '500',
+    fontSize: 13,
+    lineHeight: 18,
+  },
+
+  discountRequestOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    justifyContent: 'center',
+    paddingHorizontal: 20,
+  },
+
+  discountRequestCard: {
+    backgroundColor: COLORS.WHITE,
+    borderRadius: 14,
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 18,
+  },
+
+  discountRequestHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+
+  discountRequestTitle: {
+    flex: 1,
+    paddingRight: 12,
+    color: '#1F2937',
+    fontFamily: 'BalooBhai2-SemiBold',
+    fontWeight: '600',
+    fontSize: 16,
+    lineHeight: 22,
+  },
+
+  discountRequestCloseButton: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  discountRequestRow: {
+    flexDirection: 'row',
+    gap: 12,
+    marginBottom: 12,
+  },
+
+  discountRequestField: {
+    flex: 1,
+    minWidth: 0,
+  },
+
+  discountRequestLabel: {
+    marginBottom: 8,
+    color: '#64748B',
+    fontFamily: 'BalooBhai2-Medium',
+    fontWeight: '500',
+    fontSize: 13,
+    lineHeight: 18,
+  },
+
+  discountRequestSelect: {
+    minHeight: 42,
+    borderWidth: 1,
+    borderColor: '#D7DEE8',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: COLORS.WHITE,
+  },
+
+  discountRequestSelectText: {
+    flex: 1,
+    marginRight: 8,
+    color: '#1F2937',
+    fontFamily: 'BalooBhai2-Regular',
+    fontSize: 14,
+    lineHeight: 18,
+  },
+
+  discountRequestPlaceholder: {
+    color: '#94A3B8',
+  },
+
+  discountRequestOptions: {
+    marginTop: 6,
+    borderWidth: 1,
+    borderColor: '#D7DEE8',
+    borderRadius: 10,
+    backgroundColor: COLORS.WHITE,
+    overflow: 'hidden',
+  },
+
+  discountRequestOption: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#EEF2F7',
+  },
+
+  discountRequestOptionText: {
+    color: '#1F2937',
+    fontFamily: 'BalooBhai2-Regular',
+    fontSize: 13,
+    lineHeight: 18,
+  },
+
+  discountRequestInput: {
+    minHeight: 42,
+    borderWidth: 1,
+    borderColor: '#D7DEE8',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    color: '#1F2937',
+    fontFamily: 'BalooBhai2-Regular',
+    fontSize: 14,
+    lineHeight: 18,
+  },
+
+  discountRequestHint: {
+    marginTop: 6,
+    color: '#64748B',
+    fontFamily: 'BalooBhai2-Regular',
+    fontSize: 11,
+    lineHeight: 15,
+  },
+
+  discountRequestError: {
+    marginTop: 6,
+    color: COLORS.ERROR,
+    fontFamily: 'BalooBhai2-Regular',
+    fontSize: 11,
+    lineHeight: 15,
+  },
+
+  discountRequestTextArea: {
+    minHeight: 96,
+    borderWidth: 1,
+    borderColor: '#D7DEE8',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    color: '#1F2937',
+    fontFamily: 'BalooBhai2-Regular',
+    fontSize: 14,
+    lineHeight: 20,
+    textAlignVertical: 'top',
+    marginBottom: 16,
+  },
+
+  discountRequestSubmitButton: {
+    alignSelf: 'center',
+    minWidth: 140,
+    height: 42,
+    borderRadius: 24,
+    backgroundColor: COLORS.PRIMARY,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+  },
+
+  discountRequestSubmitText: {
+    color: COLORS.WHITE,
+    fontFamily: 'BalooBhai2-Medium',
+    fontWeight: '500',
+    fontSize: 14,
+    lineHeight: 18,
   },
 });
 

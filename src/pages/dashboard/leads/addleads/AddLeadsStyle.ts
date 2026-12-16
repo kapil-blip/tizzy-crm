@@ -1,4 +1,4 @@
-import { StyleSheet } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 import { COLORS } from '../../../../assets/themes/colors';
 
 const styles = StyleSheet.create({
@@ -181,21 +181,14 @@ const styles = StyleSheet.create({
 
   textInput: {
     height: 39,
-
     borderWidth: 1,
     borderColor: '#DFE3E8',
-
     borderRadius: 6,
-
     backgroundColor: '#FFFFFF',
-
     paddingHorizontal: 10,
-
     color: '#555B6B',
-
     fontFamily: 'BalooBhai2-Regular',
     fontSize: 14,
-
     paddingVertical: 0,
   },
 
@@ -505,7 +498,22 @@ followUpSectionTitle: {
     paddingVertical:7,
     fontSize: 16,
     lineHeight: 27,
-    color: '#9BA6B7',
+    color: '#252A34',
+    fontFamily: 'BalooBhai2-Regular',
+  },
+
+  followUpTextInput: {
+    width: '100%',
+    height: 40,
+    borderWidth: 1,
+    borderColor: '#E1E5EA',
+    borderRadius: 11,
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    fontSize: 16,
+    lineHeight: 20,
+    color: '#252A34',
     fontFamily: 'BalooBhai2-Regular',
   },
   // --------------------------------------------------
@@ -748,6 +756,46 @@ servicesSectionTitle: {
     marginBottom: 12,
   },
 
+  emptyEntryCard: {
+    borderWidth: 1,
+    borderColor: '#D7E3F0',
+    borderStyle: 'dashed',
+    borderRadius: 10,
+    backgroundColor: '#F8FBFE',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 22,
+    marginBottom: 16,
+  },
+
+  emptyEntryIconWrap: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#E8F1FB',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+  },
+
+  emptyEntryTitle: {
+    color: '#2D323C',
+    fontFamily: 'BalooBhai2-SemiBold',
+    fontWeight: '600',
+    fontSize: 15,
+    lineHeight: 20,
+    marginBottom: 4,
+  },
+
+  emptyEntrySubtitle: {
+    color: '#7D8797',
+    fontFamily: 'BalooBhai2-Regular',
+    fontSize: 13,
+    lineHeight: 18,
+    textAlign: 'center',
+  },
+
   sectionGap: {
     marginTop: 16,
   },
@@ -848,6 +896,112 @@ servicesSectionTitle: {
     fontSize: 15,
     fontFamily: 'BalooBhai2-Regular',
     color: '#333333',
+  },
+
+  // --------------------------------------------------
+  // ADD CONTACT / SERVICE POPUP
+  // --------------------------------------------------
+
+  formModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+  },
+
+  formModalCard: {
+    width: '100%',
+    maxHeight: '82%',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    overflow: 'hidden',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.18,
+    shadowRadius: 24,
+    elevation: 10,
+  },
+
+  formModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 18,
+    paddingTop: 18,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#EEF2F6',
+  },
+
+  formModalTitle: {
+    flex: 1,
+    color: '#1E1E1E',
+    fontFamily: 'BalooBhai2-SemiBold',
+    fontWeight: '600',
+    fontSize: 18,
+    lineHeight: 24,
+  },
+
+  formModalCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#F4F8FC',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  formModalBody: {
+    paddingHorizontal: 18,
+    paddingTop: 14,
+    paddingBottom: 8,
+  },
+
+  formModalFooter: {
+    flexDirection: 'row',
+    gap: 10,
+    paddingHorizontal: 18,
+    paddingTop: 12,
+    paddingBottom: Platform.OS === 'ios' ? 18 : 14,
+    borderTopWidth: 1,
+    borderTopColor: '#EEF2F6',
+  },
+
+  formModalSecondaryBtn: {
+    flex: 1,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: '#D7E0EB',
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  formModalSecondaryText: {
+    color: '#5A6575',
+    fontFamily: 'BalooBhai2-SemiBold',
+    fontWeight: '600',
+    fontSize: 15,
+    lineHeight: 20,
+  },
+
+  formModalPrimaryBtn: {
+    flex: 1,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#075DB3',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  formModalPrimaryText: {
+    color: '#FFFFFF',
+    fontFamily: 'BalooBhai2-SemiBold',
+    fontWeight: '600',
+    fontSize: 15,
+    lineHeight: 20,
   },
 });
 

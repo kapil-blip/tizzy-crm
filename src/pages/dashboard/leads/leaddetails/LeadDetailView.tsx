@@ -23,7 +23,7 @@ import type {
   LeadDetailResponseData,
 } from '../../../../services';
 import { API_HOST } from '../../../../services/apiservices/api';
-import { useAppDispatch } from '../../../../store/hooks';
+import { useAppDispatch, useAppSelector } from '../../../../store/hooks';
 import {
   hideLoader,
   showLoader,
@@ -32,6 +32,9 @@ import {
 import {
   formatDate,
   formatMobile,
+  getLeadStatusColor,
+  hasModuleAccess,
+  hasPermission,
   textOrFallback,
 } from '../../../../utils/Utils';
 import PdfViewer from '../../../../components/PdfViewer';
@@ -78,6 +81,7 @@ type FollowUpDetail = {
   leadStatus: LeadStatus;
   assignedTo: string;
   followUpDate: string;
+  followUpType: string;
   note: string;
 };
 
@@ -146,6 +150,7 @@ const getActivityIcon = (text: string) => {
 const mapLeadDetail = (
   lead: CrmLeadDetail,
   history: LeadDetailResponseData['history'] = [],
+  documents: LeadDetailResponseData['documents'] = [],
 ): LeadDetail => {
   const services = lead.services ?? [];
   const status = lead.lead_status?.trim() || 'New';
@@ -200,7 +205,6 @@ const mapLeadDetail = (
         : []),
     ]
     : [];
-
   return {
     id: String(lead.id),
     company: textOrFallback(lead.company_name),
@@ -232,8 +236,24 @@ const mapLeadDetail = (
     followUp: {
       leadStatus: status,
       assignedTo: textOrFallback(lead.assigned_to),
-      followUpDate: formatDate(lead.follow_up_date),
-      note: textOrFallback(lead.follow_up_note),
+
+      followUpDate: textOrFallback(
+        lead.follow_up_detail?.follow_up_label ||
+        lead.follow_up_date ||
+        lead.follow_up_date_raw,
+      ),
+
+      followUpType: textOrFallback(
+        lead.follow_up_detail?.follow_up_type_label ||
+        lead.follow_up_type_label ||
+        lead.follow_up_detail?.follow_up_type ||
+        lead.follow_up_type,
+      ),
+
+      note: textOrFallback(
+        lead.follow_up_detail?.follow_up_note ||
+        lead.follow_up_note,
+      ),
     },
     businessType: lead.business_type === 'existing' ? 'Existing Business' : 'New Business',
     currentServices: services
@@ -256,16 +276,21 @@ const mapLeadDetail = (
         ['No of Users', textOrFallback(item.quantity)],
       ]),
     domainRows,
-    documents: Array.isArray(lead.document)
-      ? lead.document.map(doc => ({
-        type: textOrFallback(doc.type),
-        name: textOrFallback(doc.name),
-        url: `${API_HOST}/storage/${doc.path}`,
-      }))
-      : [],
-    activities: history.map(item => ({
-      text: item.text,
-      time: getTimeAgo(item.at),
+    // documents: Array.isArray(lead.document)
+    //   ? lead.document.map(doc => ({
+    //     type: textOrFallback(doc.type),
+    //     name: textOrFallback(doc.name),
+    //     url: `${API_HOST}/storage/${doc.path}`,
+    //   }))
+    //   : [],
+    documents: documents.map(doc => ({
+      type: textOrFallback(doc.type),
+      name: textOrFallback(doc.name),
+      url: doc.url,
+    })),
+    activities: (lead.recent_activities ?? []).map(item => ({
+      text: item.text || item.display || item.title || '-',
+      time: item.at ? getTimeAgo(item.at) : textOrFallback(item.created_at),
     })),
   };
 };
@@ -304,7 +329,7 @@ export default function LeadDetailView() {
         try {
           const response = await leadsApi.getLeadById(leadId);
           if (response.success && response.data?.lead) {
-            setLead(mapLeadDetail(response.data.lead, response.data.history));
+            setLead(mapLeadDetail(response.data.lead, response.data.history, response.data.documents));
           } else {
             dispatch(
               showToast({
@@ -329,6 +354,21 @@ export default function LeadDetailView() {
     }, [leadId, dispatch]),
   );
 
+  const { permissions } = useAppSelector(state => state.auth);
+  const canEditLeads = hasPermission(permissions, 'leads', 'edit');
+  const canViewFollowUps = hasModuleAccess(permissions, 'follow_ups');
+  const canAddFollowUps = hasPermission(permissions, 'follow_ups', 'add');
+
+  const visibleTabs = TABS.filter(
+    tab => tab !== 'Follow-up' || canViewFollowUps,
+  );
+
+  React.useEffect(() => {
+    if (activeTab === 'Follow-up' && !canViewFollowUps) {
+      setActiveTab('Overview');
+    }
+  }, [activeTab, canViewFollowUps]);
+
   const header = (
     <>
       <StatusBar
@@ -342,18 +382,24 @@ export default function LeadDetailView() {
         leftIconType="back"
         onLeftPress={() => goBack()}
         rightIconAsset={
-          <View style={styles.editIconCircle}>
-            <Icon
-              family="Feather"
-              name="edit-2"
-              size={16}
-              color={COLORS.PRIMARY}
-            />
-          </View>
+          canEditLeads ? (
+            <View style={styles.editIconCircle}>
+              <Icon
+                family="Feather"
+                name="edit-2"
+                size={16}
+                color={COLORS.PRIMARY}
+              />
+            </View>
+          ) : undefined
         }
-        onRightPress={() => {
-          if (leadId) navigate('AddLeads', { leadId });
-        }}
+        onRightPress={
+          canEditLeads
+            ? () => {
+                if (leadId) navigate('AddLeads', { leadId });
+              }
+            : undefined
+        }
       />
       <View style={styles.bottomShadow} />
     </>
@@ -372,7 +418,12 @@ export default function LeadDetailView() {
       <View style={styles.infoCard}>
         <View style={styles.cardHeaderRow}>
           <Text style={styles.cardTitle}>Basic Information</Text>
-          <View style={styles.statusBadge}>
+          <View
+            style={[
+              styles.statusBadge,
+              { backgroundColor: getLeadStatusColor(lead.status) },
+            ]}
+          >
             <Text style={styles.statusBadgeText}>{lead.status}</Text>
           </View>
         </View>
@@ -497,6 +548,11 @@ export default function LeadDetailView() {
         </View>
       </View>
 
+      <View style={styles.infoRow}>
+        <Text style={styles.infoLabel}>Follow Up Type</Text>
+        <Text style={styles.infoValue}>{lead.followUp.followUpType}</Text>
+      </View>
+
       {/* Follow Up Date */}
       <View style={styles.infoRow}>
         <Text style={styles.infoLabel}>Follow Up Date</Text>
@@ -555,15 +611,17 @@ export default function LeadDetailView() {
         <InfoRow label="Business Type" value={lead.businessType} />
       </View>
 
-      {lead.currentServices.length > 0 && (
-        <View style={styles.infoCard}>
-          <View style={styles.cardHeaderRow}>
-            <Text style={styles.cardTitle}>Current Service (Info)</Text>
-          </View>
-
-          {lead.currentServices.map((rows, index) => renderServiceBox(rows, index))}
+      <View style={styles.infoCard}>
+        <View style={styles.cardHeaderRow}>
+          <Text style={styles.cardTitle}>Current Service (Info)</Text>
         </View>
-      )}
+
+        {lead.currentServices.length > 0
+          ? lead.currentServices.map((rows, index) =>
+            renderServiceBox(rows, index),
+          )
+          : renderPlaceholder('No current service information')}
+      </View>
 
       <View style={styles.infoCard}>
         <View style={styles.cardHeaderRow}>
@@ -634,16 +692,25 @@ export default function LeadDetailView() {
         <Text style={styles.logCallText}>Log Call</Text>
       </Pressable>
 
-      <Pressable
-        style={({ pressed }) => [
-          styles.followUpButton,
-          { opacity: pressed ? 0.85 : 1 },
-        ]}
-        onPress={() => { }}
-      >
-        <Icon family="AntDesign" name="plus" size={18} color={COLORS.WHITE} />
-        <Text style={styles.followUpText}>Follow-up</Text>
-      </Pressable>
+      {canAddFollowUps ? (
+        <Pressable
+          style={({ pressed }) => [
+            styles.followUpButton,
+            { opacity: pressed ? 0.85 : 1 },
+          ]}
+          onPress={() => {
+            if (leadId) {
+              navigate('AddLeads', {
+                leadId,
+                initialTab: 'Follow-up',
+              });
+            }
+          }}
+        >
+          <Icon family="AntDesign" name="plus" size={18} color={COLORS.WHITE} />
+          <Text style={styles.followUpText}>Follow-up</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 
@@ -673,7 +740,7 @@ export default function LeadDetailView() {
         </LinearGradient>
 
         <View style={styles.tabsContainer}>
-          {TABS.map(tab => {
+          {visibleTabs.map(tab => {
             const active = activeTab === tab;
 
             return (
@@ -691,7 +758,7 @@ export default function LeadDetailView() {
         </View>
 
         {activeTab === 'Overview' && renderOverview()}
-        {activeTab === 'Follow-up' && renderFollowUp()}
+        {activeTab === 'Follow-up' && canViewFollowUps && renderFollowUp()}
         {activeTab === 'Services' && renderServices()}
 
         {/* Pushes buttons to screen bottom when content is short */}

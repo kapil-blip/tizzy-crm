@@ -18,14 +18,19 @@ export type FilterValues = {
   fromDate: string;
   toDate: string;
   status: string;
+  role?: string;
 };
 
 type Props = {
   visible: boolean;
   onClose: () => void;
   value: FilterValues;
-  dateTypeOptions: FilterOption[];
+  dateTypeOptions?: FilterOption[];
   statusOptions: FilterOption[];
+  roleOptions?: FilterOption[];
+  showDateFilters?: boolean;
+  showDateType?: boolean;
+  dateRangeLabel?: string;
   onApply: (next: FilterValues) => void;
 };
 
@@ -33,15 +38,19 @@ export default function FilterOptionsModal({
   visible,
   onClose,
   value,
-  dateTypeOptions,
+  dateTypeOptions = [],
   statusOptions,
+  roleOptions,
+  showDateFilters = true,
+  showDateType = true,
+  dateRangeLabel = 'Date Range',
   onApply,
 }: Props) {
   const insets = useSafeAreaInsets();
   const [draft, setDraft] = useState<FilterValues>(value);
-  const [openDropdown, setOpenDropdown] = useState<'dateType' | 'status' | null>(
-    null,
-  );
+  const [openDropdown, setOpenDropdown] = useState<
+    'dateType' | 'status' | 'role' | null
+  >(null);
   const [datePicker, setDatePicker] = useState<'from' | 'to' | null>(null);
 
   useEffect(() => {
@@ -56,6 +65,9 @@ export default function FilterOptionsModal({
     'Select';
   const statusLabel =
     statusOptions.find(item => item.value === draft.status)?.label || 'Select';
+  const roleLabel =
+    roleOptions?.find(item => item.value === (draft.role ?? ''))?.label ||
+    'Select';
 
   const handleReset = () => {
     setDraft({
@@ -63,6 +75,7 @@ export default function FilterOptionsModal({
       fromDate: '',
       toDate: '',
       status: '',
+      role: '',
     });
     setOpenDropdown(null);
   };
@@ -104,75 +117,103 @@ export default function FilterOptionsModal({
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
             >
-              <Text style={styles.fieldLabel}>Date Type</Text>
-              <Pressable
-                style={styles.selectInput}
-                onPress={() =>
-                  setOpenDropdown(prev => (prev === 'dateType' ? null : 'dateType'))
-                }
-              >
-                <Text
-                  style={[
-                    styles.selectText,
-                    !draft.dateType && styles.selectPlaceholder,
-                  ]}
-                >
-                  {dateTypeLabel}
-                </Text>
-                <Icon family="Feather" name="chevron-down" size={18} color="#9AA9BF" />
-              </Pressable>
-              {openDropdown === 'dateType' && (
-                <View style={styles.optionList}>
-                  {dateTypeOptions.map(item => (
-                    <Pressable
-                      key={item.value}
-                      style={styles.option}
-                      onPress={() => {
-                        setDraft(prev => ({ ...prev, dateType: item.value }));
-                        setOpenDropdown(null);
-                      }}
-                    >
-                      <Text style={styles.optionText}>{item.label}</Text>
-                    </Pressable>
-                  ))}
-                </View>
-              )}
+              {showDateFilters ? (
+                <>
+                  {showDateType ? (
+                    <>
+                      <Text style={styles.fieldLabel}>Date Type</Text>
+                      <Pressable
+                        style={styles.selectInput}
+                        onPress={() =>
+                          setOpenDropdown(prev =>
+                            prev === 'dateType' ? null : 'dateType',
+                          )
+                        }
+                      >
+                        <Text
+                          style={[
+                            styles.selectText,
+                            !draft.dateType && styles.selectPlaceholder,
+                          ]}
+                        >
+                          {dateTypeLabel}
+                        </Text>
+                        <Icon
+                          family="Feather"
+                          name="chevron-down"
+                          size={18}
+                          color="#9AA9BF"
+                        />
+                      </Pressable>
+                      {openDropdown === 'dateType' ? (
+                        <View style={styles.optionList}>
+                          {dateTypeOptions.map(item => (
+                            <Pressable
+                              key={item.value}
+                              style={styles.option}
+                              onPress={() => {
+                                setDraft(prev => ({
+                                  ...prev,
+                                  dateType: item.value,
+                                }));
+                                setOpenDropdown(null);
+                              }}
+                            >
+                              <Text style={styles.optionText}>{item.label}</Text>
+                            </Pressable>
+                          ))}
+                        </View>
+                      ) : null}
+                    </>
+                  ) : null}
 
-              <Text style={styles.fieldLabel}>Date Range</Text>
-              <View style={styles.dateRow}>
-                <View style={styles.dateField}>
-                  <Pressable
-                    style={styles.dateInput}
-                    onPress={() => setDatePicker('from')}
-                  >
-                    <Text
-                      style={[
-                        styles.selectText,
-                        !draft.fromDate && styles.selectPlaceholder,
-                      ]}
-                    >
-                      {draft.fromDate || 'dd-mm-yyyy'}
-                    </Text>
-                    <Icon family="Feather" name="calendar" size={16} color="#0561B9" />
-                  </Pressable>
-                </View>
-                <View style={styles.dateField}>
-                  <Pressable
-                    style={styles.dateInput}
-                    onPress={() => setDatePicker('to')}
-                  >
-                    <Text
-                      style={[
-                        styles.selectText,
-                        !draft.toDate && styles.selectPlaceholder,
-                      ]}
-                    >
-                      {draft.toDate || 'dd-mm-yyyy'}
-                    </Text>
-                    <Icon family="Feather" name="calendar" size={16} color="#0561B9" />
-                  </Pressable>
-                </View>
-              </View>
+                  <Text style={styles.fieldLabel}>{dateRangeLabel}</Text>
+                  <View style={styles.dateRow}>
+                    <View style={styles.dateField}>
+                      <Pressable
+                        style={styles.dateInput}
+                        onPress={() => setDatePicker('from')}
+                      >
+                        <Text
+                          style={[
+                            styles.selectText,
+                            !draft.fromDate && styles.selectPlaceholder,
+                          ]}
+                        >
+                          {draft.fromDate || 'dd-mm-yyyy'}
+                        </Text>
+                        <Icon
+                          family="Feather"
+                          name="calendar"
+                          size={16}
+                          color="#0561B9"
+                        />
+                      </Pressable>
+                    </View>
+                    <View style={styles.dateField}>
+                      <Pressable
+                        style={styles.dateInput}
+                        onPress={() => setDatePicker('to')}
+                      >
+                        <Text
+                          style={[
+                            styles.selectText,
+                            !draft.toDate && styles.selectPlaceholder,
+                          ]}
+                        >
+                          {draft.toDate || 'dd-mm-yyyy'}
+                        </Text>
+                        <Icon
+                          family="Feather"
+                          name="calendar"
+                          size={16}
+                          color="#0561B9"
+                        />
+                      </Pressable>
+                    </View>
+                  </View>
+                </>
+              ) : null}
 
               <Text style={styles.fieldLabel}>Status</Text>
               <Pressable
@@ -191,11 +232,11 @@ export default function FilterOptionsModal({
                 </Text>
                 <Icon family="Feather" name="chevron-down" size={18} color="#9AA9BF" />
               </Pressable>
-              {openDropdown === 'status' && (
+              {openDropdown === 'status' ? (
                 <View style={styles.optionList}>
                   {statusOptions.map(item => (
                     <Pressable
-                      key={item.value}
+                      key={item.value || 'all-status'}
                       style={styles.option}
                       onPress={() => {
                         setDraft(prev => ({ ...prev, status: item.value }));
@@ -206,7 +247,50 @@ export default function FilterOptionsModal({
                     </Pressable>
                   ))}
                 </View>
-              )}
+              ) : null}
+
+              {roleOptions?.length ? (
+                <>
+                  <Text style={styles.fieldLabel}>Role</Text>
+                  <Pressable
+                    style={styles.selectInput}
+                    onPress={() =>
+                      setOpenDropdown(prev => (prev === 'role' ? null : 'role'))
+                    }
+                  >
+                    <Text
+                      style={[
+                        styles.selectText,
+                        !draft.role && styles.selectPlaceholder,
+                      ]}
+                    >
+                      {roleLabel}
+                    </Text>
+                    <Icon
+                      family="Feather"
+                      name="chevron-down"
+                      size={18}
+                      color="#9AA9BF"
+                    />
+                  </Pressable>
+                  {openDropdown === 'role' ? (
+                    <View style={styles.optionList}>
+                      {roleOptions.map(item => (
+                        <Pressable
+                          key={item.value || 'all-role'}
+                          style={styles.option}
+                          onPress={() => {
+                            setDraft(prev => ({ ...prev, role: item.value }));
+                            setOpenDropdown(null);
+                          }}
+                        >
+                          <Text style={styles.optionText}>{item.label}</Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  ) : null}
+                </>
+              ) : null}
             </ScrollView>
 
             <View style={styles.footer}>

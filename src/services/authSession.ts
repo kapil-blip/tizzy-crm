@@ -16,6 +16,18 @@ export async function performLogout(options?: { skipApi?: boolean }) {
 
   await apiClient.clearToken();
   await userStorage.clearUserId();
+  try {
+    const { disconnectChatPusher } = await import('./chat/pusherClient');
+    await disconnectChatPusher();
+  } catch {
+    // ignore pusher cleanup failures
+  }
   store.dispatch(logoutAction());
+  try {
+    const { clearChatUnreadCount } = await import('../store/slices/chatSlice');
+    store.dispatch(clearChatUnreadCount());
+  } catch {
+    // ignore
+  }
   reset('Login');
 }

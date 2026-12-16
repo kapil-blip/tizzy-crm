@@ -37,6 +37,8 @@ export type CrmLead = {
   pincode?: string | null;
   follow_up_date?: string | null;
   follow_up_note?: string | null;
+  follow_up_type?: string | null;
+  meeting_link?: string | null;
   business_type?: string | null;
   document?: { type: string; path: string; name: string }[] | string | null;
   domain?: LeadDomain | null;
@@ -158,9 +160,36 @@ export type CrmLeadService = {
 };
 
 export type CrmLeadDetail = CrmLead & {
+  follow_up_date?: string | null;
+  follow_up_date_raw?: string | null;
+  follow_up_time?: string | null;
+  follow_up_note?: string | null;
+  follow_up_type?: string | null;
+  follow_up_type_label?: string | null;
+  meeting_link?: string | null;
+
+  follow_up_detail?: {
+    follow_up_date?: string | null;
+    follow_up_label?: string | null;
+    follow_up_time?: string | null;
+    follow_up_note?: string | null;
+    follow_up_type?: string | null;
+    follow_up_type_label?: string | null;
+    meeting_link?: string | null;
+  } | null;
+
   contacts?: CrmLeadContact[];
   services?: CrmLeadService[];
+  current_service_info?: CrmLeadService[];
   our_service_plan_detail?: CrmLeadService[];
+  recent_activities?: {
+    type?: string;
+    title?: string;
+    text?: string;
+    display?: string;
+    at?: string;
+    created_at?: string;
+  }[];
 };
 
 export type ProviderPlan = {
@@ -174,6 +203,7 @@ export type ProviderPlan = {
 
 export type LeadDetailResponseData = {
   lead: CrmLeadDetail;
+  documents: { type: string; name: string; url: string }[];
   providers: { id: number; name: string }[];
   provider_plans: Record<string, ProviderPlan[]>;
   history: { at: string; text: string }[];
@@ -242,9 +272,18 @@ export type CreateLeadPayload = {
     assigned_to: string;
   };
   follow_up_detail: {
+    follow_up_type?: string;
+    meeting_link?: string;
     follow_up_date: string;
     follow_up_note: string;
   };
+};
+
+export type SaveLeadFollowUpPayload = {
+  follow_up_type: string;
+  meeting_link?: string;
+  follow_up_date: string;
+  follow_up_note: string;
 };
 
 export type CreateLeadOptions = {
@@ -350,6 +389,11 @@ const buildLeadFormData = (
   return formData;
 };
 
+export type ConfirmLeadUploadPayload = {
+  import_token: string;
+  mapping: Record<string, string>;
+};
+
 export const leadsApi = {
   // To fetch leads
   getLeads: (params: GetLeadsParams = {}) =>
@@ -376,6 +420,12 @@ export const leadsApi = {
     apiClient.post<CreateLeadResponse>(
       `/leads/${encodeURIComponent(String(leadId))}/update`,
       buildLeadFormData(data, documents),
+    ),
+
+  saveFollowUp: (leadId: number | string, payload: SaveLeadFollowUpPayload) =>
+    apiClient.post(
+      `/leads/${encodeURIComponent(String(leadId))}/followup`,
+      payload,
     ),
 
   // To get lead creation data options
@@ -408,15 +458,11 @@ export const leadsApi = {
       `/leads/${encodeURIComponent(String(leadId))}`,
     ),
 
-  uploadLeadsFile: (file: { uri: string; name: string; type: string }) => {
-    const formData = new FormData();
-    formData.append('file', {
-      uri: file.uri,
-      name: file.name,
-      type: file.type,
-    } as any);
-    return apiClient.post('/leads/uploads', formData);
-  },
+  deleteLeadService: (leadId: number | string, serviceId: number | string) =>
+    apiClient.post<{ services: CrmLeadService[] }>(
+      `/leads/${encodeURIComponent(String(leadId))}/services/${encodeURIComponent(String(serviceId))}/delete`,
+      {},
+    ),
 
   downloadLeadSample: async () => {
     const token = await apiClient.getToken();
@@ -431,4 +477,21 @@ export const leadsApi = {
     }).fetch('GET', `${API_BASE_URL}/leads/uploads/sample`, headers);
     return path;
   },
+
+  // Preview uploaded leads file
+  uploadLeadsFile: (file: { uri: string; name: string; type: string }) => {
+    const formData = new FormData();
+
+    formData.append('file', {
+      uri: file.uri,
+      name: file.name,
+      type: file.type,
+    } as any);
+
+    return apiClient.post('/leads/uploads/preview', formData);
+  },
+
+  // Confirm uploaded leads import
+  confirmLeadUpload: (payload: ConfirmLeadUploadPayload) =>
+    apiClient.post('/leads/uploads/confirm', payload),
 };

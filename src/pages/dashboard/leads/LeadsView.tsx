@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     ActivityIndicator,
     FlatList,
     Modal,
     Pressable,
+    ScrollView,
     StatusBar,
     Text,
     TextInput,
@@ -15,7 +16,8 @@ import {
     pick,
     types,
 } from '@react-native-documents/picker';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
+import type { RouteProp } from '@react-navigation/native';
 
 import Header from '../../../components/Header';
 import Icon from '../../../components/Icon';
@@ -25,19 +27,28 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import FilterIcon from '../../../assets/images/option-filter.svg';
 import ShapesBgIcon from '../../../assets/images/shapes-bg.svg';
 import { navigate } from '../../../navigation/NavigationService';
+import type { DashboardTabParamList } from '../DashboardView';
 import { leadsApi } from '../../../services';
 import type {
     CrmLead,
     LeadsPagination,
     LeadsStats,
 } from '../../../services';
-import { useAppDispatch } from '../../../store/hooks';
+import { useAppDispatch, useAppSelector } from '../../../store/hooks';
 import {
     hideLoader,
     showLoader,
     showToast,
 } from '../../../store/slices/viewSlice';
-import { formatDate, formatMobile, textOrFallback } from '../../../utils/Utils';
+import {
+    formatDate,
+    formatMobile,
+    getLeadStatusColor,
+    hasModuleAccess,
+    hasPermission,
+    textOrFallback,
+} from '../../../utils/Utils';
+import DealsTabView from './deals/DealsTabView';
 
 type LeadStatus = string;
 
@@ -78,8 +89,32 @@ const mapLead = (lead: CrmLead): Lead => ({
     status: lead.lead_status?.trim() || 'New',
 });
 
+type TopTab = 'leads' | 'deals';
+
+type LeadUploadField = {
+    key: string;
+    label: string;
+    required: boolean;
+};
+
+type LeadUploadPreview = {
+    import_token: string;
+    file_name: string;
+    headers: string[];
+    fields: LeadUploadField[];
+    suggested_mapping: Record<string, number>;
+    preview_rows: string[][];
+    total_rows: number;
+    expires_in_hours: number;
+};
+
+type LeadUploadMapping = Record<string, number | null>;
+
 export default function LeadsView() {
     const dispatch = useAppDispatch();
+    const navigation = useNavigation();
+    const route = useRoute<RouteProp<DashboardTabParamList, 'Leads'>>();
+    const [topTab, setTopTab] = useState<TopTab>('leads');
     const [search, setSearch] = useState('');
     const [debouncedSearch, setDebouncedSearch] = useState('');
     const [selectedFilter, setSelectedFilter] = useState('All');
@@ -102,6 +137,47 @@ export default function LeadsView() {
         type: string;
     } | null>(null);
     const pageRef = useRef(1);
+
+    const [uploadPreview, setUploadPreview] =
+        useState<LeadUploadPreview | null>(null);
+
+    const [columnMapping, setColumnMapping] =
+        useState<LeadUploadMapping>({});
+
+    const [mappingDropdown, setMappingDropdown] = useState<{
+        field: LeadUploadField;
+    } | null>(null);
+
+    const { permissions } = useAppSelector(state => state.auth);
+    const canAddLeads = hasPermission(permissions, 'leads', 'add');
+    const canViewJdLeads = hasModuleAccess(permissions, 'jd_leads');
+    const canViewExhibitionLeads = hasModuleAccess(
+        permissions,
+        'exhibition_leads',
+    );
+    const canViewCrmDeals = hasModuleAccess(permissions, 'crm_deals');
+
+    const leadFilters = useMemo(
+        () =>
+            FILTERS.filter(filter => {
+                if (filter === 'JD') return canViewJdLeads;
+                if (filter === 'Exhibition') return canViewExhibitionLeads;
+                return true;
+            }),
+        [canViewJdLeads, canViewExhibitionLeads],
+    );
+
+    useEffect(() => {
+        if (!leadFilters.includes(selectedFilter)) {
+            setSelectedFilter('All');
+        }
+    }, [leadFilters, selectedFilter]);
+
+    useEffect(() => {
+        if (!canViewCrmDeals && topTab === 'deals') {
+            setTopTab('leads');
+        }
+    }, [canViewCrmDeals, topTab]);
 
     useEffect(() => {
         const timer = setTimeout(
@@ -132,7 +208,7 @@ export default function LeadsView() {
                     source:
                         selectedFilter === 'JD' || selectedFilter === 'Exhibition'
                             ? selectedFilter
-                            : undefined,
+                            : 'all',
                 });
                 if (requestId !== requestIdRef.current) return;
 
@@ -148,7 +224,7 @@ export default function LeadsView() {
                         const existingIds = new Set(prev.map(item => item.id));
                         const newLeads = mapped.filter(item => !existingIds.has(item.id));
                         return [...prev, ...newLeads];
-                    });                    
+                    });
                     setLeadsMeta({
                         pagination: pagination ?? null,
                         stats: stats ?? null,
@@ -194,6 +270,28 @@ export default function LeadsView() {
         }, [fetchLeads]),
     );
 
+    useFocusEffect(
+        useCallback(() => {
+            if (route.params?.openUpload) {
+                setTopTab('leads');
+                setUploadVisible(true);
+                navigation.setParams({ openUpload: undefined } as never);
+            }
+        }, [navigation, route.params?.openUpload]),
+    );
+
+    useFocusEffect(
+        useCallback(() => {
+            return () => {
+                // Clear upload flow when leaving Leads screen
+                setUploadPreview(null);
+                setColumnMapping({});
+                setMappingDropdown(null);
+                setUploadVisible(false);
+                setUploadFile(null);
+            };
+        }, []),
+    );
     const handleRefresh = () => {
         fetchLeads(1, 'refresh');
     };
@@ -267,30 +365,43 @@ export default function LeadsView() {
             );
             return;
         }
+
         dispatch(showLoader({ transparent: true }));
+
         try {
             const response = await leadsApi.uploadLeadsFile(uploadFile);
-            if (response.success) {
+
+            if (!response.success || !response.data) {
                 dispatch(
                     showToast({
-                        message: response.message || 'Leads uploaded successfully.',
-                        type: 'success',
-                    }),
-                );
-                closeUploadModal();
-                fetchLeads(1, 'silent');
-            } else {
-                dispatch(
-                    showToast({
-                        message: response.message || 'Unable to upload leads.',
+                        message: response.message || 'Unable to preview leads.',
                         type: 'error',
                     }),
                 );
+                return;
             }
-        } catch {
+
+            const preview = response.data as LeadUploadPreview;
+
+            setUploadPreview(preview);
+
+            setColumnMapping(
+                Object.fromEntries(
+                    preview.fields.map(field => [
+                        field.key,
+                        preview.suggested_mapping[field.key] ?? null,
+                    ]),
+                ),
+            );
+
+            setMappingDropdown(null);
+            setUploadVisible(false);
+        } catch (error) {
+            console.log('Lead upload preview error:', error);
+
             dispatch(
                 showToast({
-                    message: 'Something went wrong while uploading leads.',
+                    message: 'Something went wrong while previewing leads.',
                     type: 'error',
                 }),
             );
@@ -306,21 +417,79 @@ export default function LeadsView() {
         fetchLeads(pageRef.current + 1, 'more');
     };
 
-    const getStatusStyle = (status: LeadStatus) => {
-        switch (status.toLowerCase()) {
-            case 'new':
-                return styles.statusNew;
 
-            case 'not interested':
-            case 'lost':
-                return styles.statusNotInterested;
-
-            case 'deal done':
-            case 'won':
-                return styles.statusDealDone;
-
-            default:
-                return styles.statusInProcess;
+    const handleImportLeads = async () => {
+        if (!uploadPreview) return;
+    
+        const mapping: Record<string, string> = {};
+    
+        Object.entries(columnMapping).forEach(([fieldKey, columnIndex]) => {
+            if (columnIndex !== null && columnIndex !== undefined) {
+                const header = uploadPreview.headers[columnIndex];
+    
+                if (header) {
+                    mapping[fieldKey] = header;
+                }
+            }
+        });
+    
+        // Validate required fields
+        const missingFields = uploadPreview.fields.filter(
+            field => field.required && !mapping[field.key],
+        );
+    
+        if (missingFields.length > 0) {
+            dispatch(
+                showToast({
+                    message: `Please map required fields: ${missingFields
+                        .map(field => field.label)
+                        .join(', ')}`,
+                    type: 'error',
+                }),
+            );
+            return;
+        }
+    
+        dispatch(showLoader({ transparent: true }));
+    
+        try {
+            const response = await leadsApi.confirmLeadUpload({
+                import_token: uploadPreview.import_token,
+                mapping,
+            });
+    
+            if (response.success) {
+                dispatch(
+                    showToast({
+                        message: response.message || 'Leads imported successfully.',
+                        type: 'success',
+                    }),
+                );
+    
+                setUploadPreview(null);
+                setColumnMapping({});
+                setMappingDropdown(null);
+    
+                fetchLeads(1, 'silent');
+            } else {
+                dispatch(
+                    showToast({
+                        message: response.message || 'Unable to import leads.',
+                        type: 'error',
+                    }),
+                );
+            }
+        } catch (error) {
+            console.log('Confirm lead import error:', error);
+    
+            dispatch(
+                showToast({
+                    message: 'Something went wrong while importing leads.',
+                    type: 'error',
+                }),
+            );
+        } finally {
+            dispatch(hideLoader());
         }
     };
 
@@ -352,10 +521,13 @@ export default function LeadsView() {
                     </Text>
                 </View>
 
-                <View style={[styles.statusBadge, getStatusStyle(item.status)]}>
-                    <Text style={styles.statusText}>
-                        {item.status}
-                    </Text>
+                <View
+                    style={[
+                        styles.statusBadge,
+                        { backgroundColor: getLeadStatusColor(item.status) },
+                    ]}
+                >
+                    <Text style={styles.statusText}>{item.status}</Text>
                 </View>
             </View>
 
@@ -415,182 +587,462 @@ export default function LeadsView() {
         </Pressable>
     );
 
-    return (
-        <SafeAreaView style={styles.screen} edges={['top']}>
-            <StatusBar backgroundColor="#ffffff" barStyle="dark-content" translucent={false} />
-            <Header
-                title="Leads"
-            // rightIconType="notification"
-            />
-            <View style={styles.bottomShadow} />
-            <View style={styles.content}>
-                {/* Lead list */}
-                <FlatList
-                    data={leads}
-                    keyExtractor={item => item.id}
-                    renderItem={renderLead}
-                    showsVerticalScrollIndicator={false}
-                    contentContainerStyle={styles.listContent}
-                    keyboardShouldPersistTaps="handled"
-                    refreshing={refreshing}
-                    onRefresh={handleRefresh}
-                    onEndReached={handleLoadMore}
-                    onEndReachedThreshold={0.4}
-                    ListFooterComponent={
-                        loadingMore ? (
-                            <ActivityIndicator
-                                size="small"
-                                color={COLORS.PRIMARY}
-                                style={styles.footerLoader}
-                            />
-                        ) : null
-                    }
-                    ListHeaderComponent={
-                        <>
-                        <View style={styles.searchRow}>
-                    <View style={styles.searchContainer}>
-                        <Icon
-                            family="Feather"
-                            name="search"
-                            size={20}
-                            color="#737B86"
-                        />
-                        <TextInput
-                            value={search}
-                            onChangeText={setSearch}
-                            placeholder="Quick Search..."
-                            placeholderTextColor="#9AA9BF"
-                            style={styles.searchInput}
-                            returnKeyType="search"
-                        />
-                    </View>
 
-                    <Pressable
-                        style={({ pressed }) => [
-                            styles.filterButton,
-                            { opacity: pressed ? 0.7 : 1 },
-                        ]}
-                        onPress={() => {
-                            // Open filters
-                        }}
+    const renderUploadPreview = () => {
+        if (!uploadPreview) return null;
+
+        const getMappedHeader = (fieldKey: string) => {
+            const index = columnMapping[fieldKey];
+
+            return index !== null && index !== undefined
+                ? uploadPreview.headers[index]
+                : 'Select column';
+        };
+
+        const renderMappingField = (field: LeadUploadField) => (
+            <View key={field.key} style={styles.matchField}>
+                <Text style={styles.matchFieldLabel}>
+                    {field.label}
+                    {field.required && (
+                        <Text style={{ color: COLORS.ERROR }}> *</Text>
+                    )}
+                </Text>
+
+                <Pressable
+                    onPress={() => setMappingDropdown({ field })}
+                    style={styles.matchInput}
+                >
+                    <Text
+                        numberOfLines={1}
+                        style={styles.matchInputText}
                     >
-                        <FilterIcon width={20} height={20} />
-                    </Pressable>
-                </View>
+                        {getMappedHeader(field.key)}
+                    </Text>
 
-                {/* Add new lead banner */}
-                <View style={styles.addLeadCard}>
-                    {/* Background decorative pattern */}
-                    <ShapesBgIcon style={styles.addLeadPatternBg} />
+                    <Icon
+                        family="Feather"
+                        name="chevron-down"
+                        size={18}
+                        color="#737B86"
+                    />
+                </Pressable>
+            </View>
+        );
 
-                    <View style={styles.addLeadCardContent}>
-                        {/* Icon + Text */}
-                        <View style={styles.addLeadTopRow}>
-                            <View style={styles.addLeadIconTile}>
+        return (
+            <SafeAreaView style={styles.screen} edges={['top']}>
+                <StatusBar
+                    backgroundColor="#FFFFFF"
+                    barStyle="dark-content"
+                />
+
+                <Header title="Match Columns" />
+
+                <ScrollView
+                    showsVerticalScrollIndicator={false}
+                    contentContainerStyle={styles.matchScrollContent}
+                >
+                    {/* Steps */}
+                    {/* Steps */}
+                    <View style={styles.matchSteps}>
+                        <View style={styles.matchProgressTrack}>
+                            {/* Upload - Completed */}
+                            <View style={[styles.matchStepCircle, styles.matchStepCompleted]}>
                                 <Icon
                                     family="Feather"
-                                    name="user-plus"
-                                    size={24}
-                                    color="#0561B9"
+                                    name="check"
+                                    size={16}
+                                    color="#FFFFFF"
                                 />
                             </View>
 
-                            <View style={styles.addLeadTextWrap}>
-                                <Text style={styles.addLeadTitle}>
-                                    Add New Lead
-                                </Text>
+                            <View style={[styles.matchProgressLine, styles.matchProgressLineActive]} />
 
-                                <Text style={styles.addLeadSubtitle}>
-                                    Create and assign a new lead to start the
-                                    {'\n'}
-                                    sales process.
-                                </Text>
+                            {/* Match - Active */}
+                            <View style={[styles.matchStepCircle, styles.matchStepCurrent]}>
+                                <Text style={styles.matchStepNumberActive}>2</Text>
+                            </View>
+
+                            <View style={styles.matchProgressLine} />
+
+                            {/* Import - Upcoming */}
+                            <View style={[styles.matchStepCircle, styles.matchStepUpcoming]}>
+                                <Text style={styles.matchStepNumber}>3</Text>
                             </View>
                         </View>
 
-                        <View style={styles.addLeadCtaRow}>
+                        <View style={styles.matchStepLabels}>
+                            <Text style={styles.matchStepLabelCompleted}>Upload</Text>
+                            <Text style={styles.matchStepLabelActive}>Match</Text>
+                            <Text style={styles.matchStepLabelInactive}>Import</Text>
+                        </View>
+                    </View>
+
+                    <View style={styles.matchCard}>
+                        <Text style={styles.matchFileName}>
+                            {uploadPreview.file_name} - {uploadPreview.total_rows} rows
+                        </Text>
+
+                        <Text style={styles.matchDescription}>
+                            Match your file columns to CRM Fields. Example: Phone → Mobile.
+                        </Text>
+
+                        {/* Required fields */}
+                        <View style={styles.matchFieldsRow}>
+                            {uploadPreview.fields
+                                .filter(field => field.required)
+                                .map(renderMappingField)}
+                        </View>
+
+                        {/* Optional fields */}
+                        <Text style={styles.matchSectionTitle}>
+                            More Fields (optional)
+                        </Text>
+
+                        <View style={styles.matchOptionalFields}>
+                            {uploadPreview.fields
+                                .filter(field => !field.required)
+                                .map(field => (
+                                    <View
+                                        key={field.key}
+                                        style={styles.matchOptionalField}
+                                    >
+                                        {renderMappingField(field)}
+                                    </View>
+                                ))}
+                        </View>
+
+                        {/* Preview rows */}
+                        <Text style={styles.matchPreviewTitle}>
+                            Preview rows
+                        </Text>
+
+                        <ScrollView
+                            horizontal
+                            showsHorizontalScrollIndicator
+                        >
+                            <View>
+                                <View style={styles.matchTableHeader}>
+                                    {uploadPreview.headers.map((header, index) => (
+                                        <Text
+                                            key={`${header}-${index}`}
+                                            style={styles.matchTableHeaderText}
+                                        >
+                                            {header}
+                                        </Text>
+                                    ))}
+                                </View>
+
+                                {uploadPreview.preview_rows.map((row, rowIndex) => (
+                                    <View
+                                        key={rowIndex}
+                                        style={styles.matchTableRow}
+                                    >
+                                        {row.map((value, columnIndex) => (
+                                            <Text
+                                                key={`${rowIndex}-${columnIndex}`}
+                                                numberOfLines={1}
+                                                style={styles.matchTableCell}
+                                            >
+                                                {value}
+                                            </Text>
+                                        ))}
+                                    </View>
+                                ))}
+                            </View>
+                        </ScrollView>
+
+                        {/* Actions */}
+                        <View style={styles.matchActions}>
                             <Pressable
-                                style={({ pressed }) => [
-                                    styles.addLeadCtaButton,
-                                    { opacity: pressed ? 0.7 : 1 },
-                                ]}
                                 onPress={() => {
-                                    navigate('AddLeads', {});
+                                    setUploadPreview(null);
+                                    setColumnMapping({});
+                                    setUploadVisible(true);
                                 }}
-                                accessibilityRole="button"
-                                accessibilityLabel="Add New Lead"
+                                style={styles.matchDifferentFileButton}
                             >
-                                <Text style={styles.addLeadCtaButtonText}>
-                                    Add Lead
+                                <Text style={styles.matchActionText}>
+                                    Different File
                                 </Text>
                             </Pressable>
 
                             <Pressable
-                                style={({ pressed }) => [
-                                    styles.addLeadCtaButton,
-                                    { opacity: pressed ? 0.7 : 1 },
+                                style={[
+                                    styles.matchImportButton,
                                 ]}
-                                onPress={() => setUploadVisible(true)}
-                                accessibilityRole="button"
-                                accessibilityLabel="Upload Leads"
+                                onPress={handleImportLeads}
                             >
-                                <Text style={styles.addLeadCtaButtonText}>
-                                    Upload Leads
+                                <Text style={[
+                                    styles.matchActionText,
+                                    styles.matchImportText,
+                                ]}>
+                                    Import
                                 </Text>
                             </Pressable>
                         </View>
                     </View>
-                </View>
+                </ScrollView>
 
-                {/* Filters */}
-                <View style={styles.filterTabs}>
-                    {FILTERS.map(filter => {
-                        const selected = selectedFilter === filter;
+                {/* Column selection modal */}
+                <Modal
+                    visible={!!mappingDropdown}
+                    transparent
+                    animationType="fade"
+                    onRequestClose={() => setMappingDropdown(null)}
+                >
+                    <Pressable
+                        onPress={() => setMappingDropdown(null)}
+                        style={styles.matchModalOverlay}
+                    >
+                        <Pressable
+                            onPress={() => { }}
+                            style={styles.matchModalContainer}
+                        >
+                            <Text style={styles.matchModalTitle}>
+                                Select File Column
+                            </Text>
 
+                            <FlatList
+                                data={['Not mapped', ...uploadPreview.headers]}
+                                keyExtractor={(item, index) => `${item}-${index}`}
+                                renderItem={({ item, index }) => (
+                                    <Pressable
+                                        onPress={() => {
+                                            if (mappingDropdown) {
+                                                setColumnMapping(prev => ({
+                                                    ...prev,
+                                                    [mappingDropdown.field.key]:
+                                                        index === 0 ? null : index - 1,
+                                                }));
+                                            }
+
+                                            setMappingDropdown(null);
+                                        }}
+                                        style={styles.matchModalOption}
+                                    >
+                                        <Text style={styles.matchModalOptionText}>
+                                            {item}
+                                        </Text>
+                                    </Pressable>
+                                )}
+                            />
+                        </Pressable>
+                    </Pressable>
+                </Modal>
+            </SafeAreaView>
+        );
+    };
+
+
+    return uploadPreview ? (
+        renderUploadPreview()
+    ) : (
+        <SafeAreaView style={styles.screen} edges={['top']}>
+            <StatusBar backgroundColor="#ffffff" barStyle="dark-content" translucent={false} />
+            <Header title="Leads" showNotificationAndChat />
+            <View style={styles.bottomShadow} />
+            <View style={styles.content}>
+                <View style={styles.topTabs}>
+                    {([
+                        { key: 'leads', label: 'Leads' },
+                        { key: 'deals', label: 'Deals' },
+                    ] as const).map(tab => {
+                        const active = topTab === tab.key;
                         return (
                             <Pressable
-                                key={filter}
+                                key={tab.key}
                                 style={[
-                                    styles.filterTab,
-                                    selected && styles.filterTabActive,
+                                    styles.topTab,
+                                    active && styles.topTabActive,
                                 ]}
-                                onPress={() => setSelectedFilter(filter)}
+                                onPress={() => setTopTab(tab.key)}
                             >
                                 <Text
                                     style={[
-                                        styles.filterTabText,
-                                        selected && styles.filterTabTextActive,
+                                        styles.topTabText,
+                                        active && styles.topTabTextActive,
                                     ]}
                                 >
-                                    {filter}
+                                    {tab.label}
                                 </Text>
                             </Pressable>
                         );
                     })}
                 </View>
-                        </>
-                    }
-                    ListEmptyComponent={
-                        hasLoaded ? (
-                        <View style={styles.emptyContainer}>
-                            <Icon
-                                family="Feather"
-                                name="users"
-                                size={42}
-                                color="#A5B1C2"
-                            />
 
-                            <Text style={styles.emptyTitle}>
-                                No Leads Found
-                            </Text>
+                {topTab === 'deals' ? (
+                    <DealsTabView />
+                ) : (
+                    <FlatList
+                        data={leads}
+                        keyExtractor={item => item.id}
+                        renderItem={renderLead}
+                        showsVerticalScrollIndicator={false}
+                        contentContainerStyle={styles.listContent}
+                        keyboardShouldPersistTaps="handled"
+                        refreshing={refreshing}
+                        onRefresh={handleRefresh}
+                        onEndReached={handleLoadMore}
+                        onEndReachedThreshold={0.4}
+                        ListFooterComponent={
+                            loadingMore ? (
+                                <ActivityIndicator
+                                    size="small"
+                                    color={COLORS.PRIMARY}
+                                    style={styles.footerLoader}
+                                />
+                            ) : null
+                        }
+                        ListHeaderComponent={
+                            <>
+                                <View style={styles.searchRow}>
+                                    <View style={styles.searchContainer}>
+                                        <Icon
+                                            family="Feather"
+                                            name="search"
+                                            size={20}
+                                            color="#737B86"
+                                        />
+                                        <TextInput
+                                            value={search}
+                                            onChangeText={setSearch}
+                                            placeholder="Quick Search..."
+                                            placeholderTextColor="#9AA9BF"
+                                            style={styles.searchInput}
+                                            returnKeyType="search"
+                                        />
+                                    </View>
 
-                            <Text style={styles.emptyText}>
-                                Try changing your search.
-                            </Text>
-                        </View>
-                        ) : null
-                    }
-                />
+                                    <Pressable
+                                        style={({ pressed }) => [
+                                            styles.filterButton,
+                                            { opacity: pressed ? 0.7 : 1 },
+                                        ]}
+                                        onPress={() => {
+                                            // Open filters
+                                        }}
+                                    >
+                                        <FilterIcon width={20} height={20} />
+                                    </Pressable>
+                                </View>
+
+                                {/* Add new lead banner */}
+                                <View style={styles.addLeadCard}>
+                                    {/* Background decorative pattern */}
+                                    <ShapesBgIcon style={styles.addLeadPatternBg} />
+
+                                    <View style={styles.addLeadCardContent}>
+                                        {/* Icon + Text */}
+                                        <View style={styles.addLeadTopRow}>
+                                            <View style={styles.addLeadIconTile}>
+                                                <Icon
+                                                    family="Feather"
+                                                    name="user-plus"
+                                                    size={24}
+                                                    color="#0561B9"
+                                                />
+                                            </View>
+
+                                            <View style={styles.addLeadTextWrap}>
+                                                <Text style={styles.addLeadTitle}>
+                                                    Add New Lead
+                                                </Text>
+
+                                                <Text style={styles.addLeadSubtitle}>
+                                                    Create and assign a new lead to start the
+                                                    {'\n'}
+                                                    sales process.
+                                                </Text>
+                                            </View>
+                                        </View>
+
+                                        <View style={styles.addLeadCtaRow}>
+                                            {canAddLeads ? (
+                                                <Pressable
+                                                    style={({ pressed }) => [
+                                                        styles.addLeadCtaButton,
+                                                        { opacity: pressed ? 0.7 : 1 },
+                                                    ]}
+                                                    onPress={() => {
+                                                        navigate('AddLeads', {});
+                                                    }}
+                                                    accessibilityRole="button"
+                                                    accessibilityLabel="Add New Lead"
+                                                >
+                                                    <Text style={styles.addLeadCtaButtonText}>
+                                                        Add Lead
+                                                    </Text>
+                                                </Pressable>
+                                            ) : null}
+
+                                            {canAddLeads ? <Pressable
+                                                style={({ pressed }) => [
+                                                    styles.addLeadCtaButton,
+                                                    { opacity: pressed ? 0.7 : 1 },
+                                                ]}
+                                                onPress={() => setUploadVisible(true)}
+                                                accessibilityRole="button"
+                                                accessibilityLabel="Upload Leads"
+                                            >
+                                                <Text style={styles.addLeadCtaButtonText}>
+                                                    Upload Leads
+                                                </Text>
+                                            </Pressable> : null}
+                                        </View>
+                                    </View>
+                                </View>
+
+                                {/* Filters */}
+                                <View style={styles.filterTabs}>
+                                    {leadFilters.map(filter => {
+                                        const selected = selectedFilter === filter;
+
+                                        return (
+                                            <Pressable
+                                                key={filter}
+                                                style={[
+                                                    styles.filterTab,
+                                                    selected && styles.filterTabActive,
+                                                ]}
+                                                onPress={() => setSelectedFilter(filter)}
+                                            >
+                                                <Text
+                                                    style={[
+                                                        styles.filterTabText,
+                                                        selected && styles.filterTabTextActive,
+                                                    ]}
+                                                >
+                                                    {filter}
+                                                </Text>
+                                            </Pressable>
+                                        );
+                                    })}
+                                </View>
+                            </>
+                        }
+                        ListEmptyComponent={
+                            hasLoaded ? (
+                                <View style={styles.emptyContainer}>
+                                    <Icon
+                                        family="Feather"
+                                        name="users"
+                                        size={42}
+                                        color="#A5B1C2"
+                                    />
+
+                                    <Text style={styles.emptyTitle}>
+                                        No Leads Found
+                                    </Text>
+
+                                    <Text style={styles.emptyText}>
+                                        Try changing your search.
+                                    </Text>
+                                </View>
+                            ) : null
+                        }
+                    />
+                )}
             </View>
 
             <Modal
@@ -600,7 +1052,7 @@ export default function LeadsView() {
                 onRequestClose={closeUploadModal}
             >
                 <Pressable style={styles.uploadOverlay} onPress={closeUploadModal}>
-                    <Pressable style={styles.uploadCard} onPress={() => {}}>
+                    <Pressable style={styles.uploadCard} onPress={() => { }}>
                         <Text style={styles.uploadTitle}>UPLOAD CUSTOMER LEADS</Text>
 
                         <Pressable style={styles.uploadBox} onPress={pickLeadFile}>
@@ -644,23 +1096,24 @@ export default function LeadsView() {
                 </Pressable>
             </Modal>
 
-            {/* Floating Add Button */}
-            <Pressable
-                style={({ pressed }) => [
-                    styles.floatingButton,
-                    { opacity: pressed ? 0.75 : 1 },
-                ]}
-                onPress={() => {
-                    navigate('AddLeads', {});
-                }}
-            >
-                <Icon
-                    family="Feather"
-                    name="plus"
-                    size={30}
-                    color="#FFFFFF"
-                />
-            </Pressable>
+            {topTab === 'leads' && canAddLeads ? (
+                <Pressable
+                    style={({ pressed }) => [
+                        styles.floatingButton,
+                        { opacity: pressed ? 0.75 : 1 },
+                    ]}
+                    onPress={() => {
+                        navigate('AddLeads', {});
+                    }}
+                >
+                    <Icon
+                        family="Feather"
+                        name="plus"
+                        size={30}
+                        color="#FFFFFF"
+                    />
+                </Pressable>
+            ) : null}
         </SafeAreaView>
     );
 }

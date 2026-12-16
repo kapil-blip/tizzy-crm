@@ -1,22 +1,171 @@
-
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Alert,
   Pressable,
+  RefreshControl,
   ScrollView,
   Text,
   TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
+import Svg, { Circle } from 'react-native-svg';
 
 import Icon from '../../../components/Icon';
 import { navigate } from '../../../navigation/NavigationService';
-// import { useAppSelector } from '../../../store/hooks';
-// import { getColorFromName } from '../../../utils/Utils';
+import type { DashboardTabParamList } from '../DashboardView';
+import { dashboardApi, employeesApi } from '../../../services';
+import type { MonthlyTargetData } from '../../../services';
+import { useAppDispatch, useAppSelector } from '../../../store/hooks';
 import styles from './HomeStyle';
-import Header from '../../../components/Header';
-import BellIcon from '../../../assets/images/bellicon.svg'
+import BellIcon from '../../../assets/images/bellicon.svg';
+import CallUpdatesIcon from '../../../assets/images/call-updates.svg';
+import LeadUpdatesIcon from '../../../assets/images/lead-updates.svg';
+import QuotationUpdatesIcon from '../../../assets/images/quotation-updates.svg';
+import DealUpdatesIcon from '../../../assets/images/deal-updates.svg';
+import DiscountApprovalIcon from '../../../assets/images/homepageicons/discount-approval-icon.svg';
+import PendingQuotationIcon from '../../../assets/images/homepageicons/pending-quotation-icon.svg';
+import LeadOverviewIcon from '../../../assets/images/homepageicons/lead-overview-icon.svg';
+import LeadAssignmentRequestIcon from '../../../assets/images/homepageicons/lead-assignment-request-icon.svg';
+import UserPlusIcon from '../../../assets/images/homepageicons/UserPlus.svg';
+import FileTextIcon from '../../../assets/images/homepageicons/FileTextIcon.svg';
+import UploadSimpleIcon from '../../../assets/images/homepageicons/UploadSimple.svg';
+import PhoneIcon from '../../../assets/images/homepageicons/Phone.svg';
+import { showToast } from '../../../store/slices/viewSlice';
+import { DashboardData } from '../../../services/apiservices/dashboardApi';
+import { COLORS } from '../../../assets/themes/colors';
+import notificationsApi, {
+  getNotificationBadgeCount,
+} from '../../../services/apiservices/notificationApi';
+import { setUnreadCount } from '../../../store/slices/notificationSlice';
+import {
+  syncChatsUnread,
+  incrementChatUnreadCount,
+  mergeChatsUnreadState,
+} from '../../../store/slices/chatSlice';
+import {
+  chatApi,
+  type ChatListItem,
+  type ChatRealtimeMe,
+} from '../../../services/apiservices/chatApi';
+import {
+  chatChannelName,
+  initChatPusher,
+  isChatDeleteEvent,
+  subscribeChatChannels,
+  unsubscribeChatChannels,
+} from '../../../services/chat/pusherClient';
+import { useSelector } from 'react-redux';
+import { RootState } from '../../../store/store';
+import { hasModuleAccess, hasPermission } from '../../../utils/Utils';
+
+const normalizeSenderType = (value?: string | null) =>
+  (value || '').trim().toLowerCase();
+
+const isOutgoingHomeMessage = (
+  message: {
+    mine?: boolean;
+    sender_type?: string | null;
+    sender_id?: number | null;
+  },
+  me?: ChatRealtimeMe | null,
+) => {
+  if (message.mine === true) return true;
+  if (
+    me &&
+    message.sender_type != null &&
+    message.sender_id != null &&
+    normalizeSenderType(message.sender_type) ===
+      normalizeSenderType(me.type) &&
+    Number(message.sender_id) === Number(me.id)
+  ) {
+    return true;
+  }
+  return false;
+};
+
+const PROGRESS_SIZE = 72;
+const PROGRESS_STROKE = 5;
+const PROGRESS_RADIUS = (PROGRESS_SIZE - PROGRESS_STROKE) / 2;
+const PROGRESS_CIRCUMFERENCE = 2 * Math.PI * PROGRESS_RADIUS;
+
+const isAdminOrSuperAdmin = (role?: string | null) => {
+  const normalized = (role || '').trim().toLowerCase().replace(/\s+/g, '_');
+  return (
+    normalized === 'admin' ||
+    normalized === 'super_admin' ||
+    normalized === 'superadmin'
+  );
+};
+
+const getRecentActivityIcon = (message: string) => {
+  const value = message.toLowerCase();
+  if (
+    value.includes('call') ||
+    value.includes('follow-up') ||
+    value.includes('followup') ||
+    value.includes('phone')
+  ) {
+    return CallUpdatesIcon;
+  }
+  if (value.includes('quotation') || value.includes('quote')) {
+    return QuotationUpdatesIcon;
+  }
+  if (
+    value.includes('deal') ||
+    value.includes('won') ||
+    value.includes('converted') ||
+    value.includes('closed')
+  ) {
+    return DealUpdatesIcon;
+  }
+  return LeadUpdatesIcon;
+};
+
+const getPendingApprovalIcon = (key?: string, label?: string) => {
+  const value = `${key || ''} ${label || ''}`.toLowerCase();
+
+  if (value.includes('discount')) {
+    return DiscountApprovalIcon;
+  }
+  if (value.includes('quotation') || value.includes('quote')) {
+    return PendingQuotationIcon;
+  }
+  if (
+    value.includes('new_lead') ||
+    value.includes('new lead') ||
+    (value.includes('lead') && value.includes('assignment') && value.includes('new'))
+  ) {
+    return LeadOverviewIcon;
+  }
+  if (
+    value.includes('lead_assignment') ||
+    value.includes('assignment request') ||
+    value.includes('lead assignment')
+  ) {
+    return LeadAssignmentRequestIcon;
+  }
+
+  return DiscountApprovalIcon;
+};
+
+const handlePendingApprovalPress = (key?: string, label?: string) => {
+  const value = `${key || ''} ${label || ''}`.toLowerCase();
+
+  if (value.includes('discount')) {
+    navigate('DiscountApproval', {});
+    return;
+  }
+  if (value.includes('quotation') || value.includes('quote')) {
+    navigate('Quotation', {});
+    return;
+  }
+  if (value.includes('lead')) {
+    navigate('Leads', {});
+  }
+};
 
 type SummaryItem = {
   id: string;
@@ -57,6 +206,23 @@ type Activity = {
   icon: string;
   iconColor: string;
   iconBg: string;
+};
+
+type AttendanceData = {
+  can_check_in: boolean;
+  can_check_out: boolean;
+  check_in_at: string | null;
+  check_in_time: string | null;
+  check_out_at: string | null;
+  check_out_time: string | null;
+  date: string;
+  message: string | null;
+  missed_previous_check_out: boolean;
+  missed_previous_check_out_date: string | null;
+  next_shift_start_at: string | null;
+  shift_end_at: string | null;
+  shift_start_at: string | null;
+  status: string;
 };
 
 const SUMMARY_ITEMS: SummaryItem[] = [
@@ -210,32 +376,133 @@ const QUICK_ACTIONS = [
     id: 'leads',
     title: 'Add',
     subtitle: 'Leads',
-    icon: 'person-add-outline',
+    Icon: UserPlusIcon,
   },
   {
     id: 'quotation',
     title: 'Add',
     subtitle: 'Quotation',
-    icon: 'document-text-outline',
+    Icon: FileTextIcon,
   },
   {
     id: 'upload',
     title: 'Upload',
     subtitle: 'Leads',
-    icon: 'share-outline',
+    Icon: UploadSimpleIcon,
   },
   {
     id: 'call',
     title: 'Log',
     subtitle: 'Call',
-    icon: 'call-outline',
+    Icon: PhoneIcon,
   },
 ];
 
 export default function HomeView() {
-//   const user = useAppSelector(state => state.auth.user);
+  const user = useAppSelector(state => state.auth.user);
+  const showMonthlyTarget = !isAdminOrSuperAdmin(user?.role);
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [monthlyTarget, setMonthlyTarget] = useState<MonthlyTargetData | null>(
+    null,
+  );
+
+  const [checkInAt, setCheckInAt] = useState<string | null>(null);
+  const [currentTime, setCurrentTime] = useState(Date.now());
+  const [attendanceLoading, setAttendanceLoading] = useState(false);
+  const [attendanceLoaded, setAttendanceLoaded] = useState(false);
+  const [selectedPeriod, setSelectedPeriod] = useState('7d');
+
+  //dashboard data
+  const [dashboard, setDashboard] = useState<DashboardData | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const dispatch = useAppDispatch();
+  const unreadCount = useAppSelector(state => state.notifications.unreadCount);
+  const chatUnreadCount = useAppSelector(state => state.chat.unreadCount);
+  const perChatUnread = useAppSelector(state => state.chat.perChatUnread);
+  const homeChatChannelsRef = useRef<string[]>([]);
+  const homeChatMeRef = useRef<ChatRealtimeMe | null>(null);
+  const homeChatEventRef = useRef<string | undefined>('message.sent');
+  const fetchChatUnreadCountRef = useRef<() => Promise<void>>(async () => {});
+  const perChatUnreadRef = useRef(perChatUnread);
+  perChatUnreadRef.current = perChatUnread;
+
+  //hide lead permission
+  const permissions = useSelector(
+    (state: RootState) => state.auth.permissions,
+  );
+  const canViewLeads = hasModuleAccess(permissions, 'leads');
+  const canAddLeads = hasPermission(permissions, 'leads', 'add');
+  const canViewFollowUps = hasModuleAccess(permissions, 'follow_ups');
+  const canAddQuotations = hasPermission(permissions, 'quotations', 'add');
+
+  const quickActions = useMemo(
+    () =>
+      QUICK_ACTIONS.filter(action => {
+        if (action.id === 'leads') return canAddLeads;
+        if (action.id === 'quotation') return canAddQuotations;
+        return true;
+      }),
+    [canAddLeads, canAddQuotations],
+  );
+
+  const fetchDashboard = useCallback(async () => {
+    try {
+      const response = await dashboardApi.getDashboard(selectedPeriod);
+
+      if (response.success && response.data) {
+        setDashboard(response.data);
+      }
+    } catch (error) {
+      console.log('Dashboard error:', error);
+    }
+  }, [selectedPeriod]);
+
+  const elapsedSeconds = checkInAt
+    ? Math.max(
+      0,
+      Math.floor(
+        (currentTime - new Date(checkInAt).getTime()) / 1000,
+      ),
+    )
+    : 0;
+
+  const isCheckedIn = !!checkInAt;
+
+  useEffect(() => {
+    if (!isCheckedIn) return;
+
+    const interval = setInterval(() => {
+      setCurrentTime(Date.now());
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [isCheckedIn]);
+
+  const formatDuration = (seconds: number) => {
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    const remainingSeconds = seconds % 60;
+
+    return [hours, minutes, remainingSeconds]
+      .map(value => String(value).padStart(2, '0'))
+      .join(':');
+  };
+
+  const formatCheckInTime = (date: string) => {
+    const parsedDate = new Date(date);
+
+    if (Number.isNaN(parsedDate.getTime())) {
+      return date;
+    }
+
+    return parsedDate.toLocaleTimeString('en-IN', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  };
+
 
   const greeting = useMemo(() => {
     const hour = new Date().getHours();
@@ -246,34 +513,338 @@ export default function HomeView() {
     return 'Good Night,';
   }, []);
 
-  const avatarInitial = 'J';
+  const avatarInitial = user?.name?.trim()?.charAt(0)?.toUpperCase() || 'J';
 
-  useFocusEffect(
-    React.useCallback(() => {
-      // Keep your existing API calls here.
-      // Example:
-      // fetchData();
-    }, []),
-  );
+  const progressValue = useMemo(() => {
+    const raw = Number(monthlyTarget?.progress ?? monthlyTarget?.percent ?? 0);
+    if (!Number.isFinite(raw) || raw <= 0) return 0;
+    return Math.min(raw, 100);
+  }, [monthlyTarget]);
+
+  const progressStrokeDashoffset =
+    PROGRESS_CIRCUMFERENCE * (1 - progressValue / 100);
+
+  const fetchMonthlyTarget = useCallback(async () => {
+    if (!showMonthlyTarget) {
+      setMonthlyTarget(null);
+      return;
+    }
+
+    try {
+      const response = await dashboardApi.getMonthlyTarget();
+      if (response.success && response.data) {
+        setMonthlyTarget(response.data);
+      } else {
+        setMonthlyTarget(null);
+      }
+    } catch {
+      setMonthlyTarget(null);
+    }
+  }, [showMonthlyTarget]);
+
+
+
+  const tabNavigation =
+    useNavigation<BottomTabNavigationProp<DashboardTabParamList>>();
 
   const handleQuickAction = (id: string) => {
     switch (id) {
       case 'leads':
-        navigate('AddCustomer', {});
+        navigate('AddLeads', {});
         break;
 
       case 'quotation':
-        navigate('SubscriptionPlans', {});
+        navigate('AddQuotation', {});
         break;
 
       case 'upload':
-        navigate('AddCustomer', {});
+        tabNavigation.navigate('Leads', { openUpload: true });
         break;
 
       case 'call':
         navigate('CreateTicket', {});
         break;
     }
+  };
+
+  const fetchAttendanceStatus = useCallback(async () => {
+    try {
+      const response = await employeesApi.getAttendanceStatus();
+
+      if (response.success && response.data) {
+        const data = response.data as AttendanceData;
+
+        if (data.status === 'checked_in' && data.check_in_at) {
+          setCheckInAt(data.check_in_at);
+          setCurrentTime(Date.now());
+        } else {
+          setCheckInAt(null);
+        }
+      } else {
+        setCheckInAt(null);
+      }
+    } catch (error) {
+      console.log('Attendance status error:', error);
+    } finally {
+      setAttendanceLoaded(true);
+    }
+  }, []);
+
+  const fetchUnreadCount = useCallback(async () => {
+    try {
+      const response = await notificationsApi.getNotifications();
+
+      if (response.success && response.data) {
+        dispatch(setUnreadCount(getNotificationBadgeCount(response.data)));
+      }
+    } catch (error) {
+      console.log('Unread notification count error:', error);
+    }
+  }, [dispatch]);
+
+  const applyHomeChatRealtime = useCallback(
+    (payload: {
+      chat_id?: number;
+      message?: Record<string, unknown>;
+      eventName?: string;
+    }) => {
+      if (isChatDeleteEvent(payload.eventName)) {
+        return;
+      }
+
+      const message = payload.message;
+      if (!message) {
+        void fetchChatUnreadCountRef.current();
+        return;
+      }
+
+      if (
+        message.deleted ||
+        message.is_deleted ||
+        message.deleted_for_everyone
+      ) {
+        return;
+      }
+
+      const chatId = Number(
+        payload.chat_id ?? message.chat_id ?? message.chatId,
+      );
+
+      const mine = isOutgoingHomeMessage(
+        {
+          mine: Boolean(message.mine),
+          sender_type:
+            typeof message.sender_type === 'string'
+              ? message.sender_type
+              : null,
+          sender_id:
+            message.sender_id != null ? Number(message.sender_id) : null,
+        },
+        homeChatMeRef.current,
+      );
+
+      if (!mine) {
+        dispatch(
+          incrementChatUnreadCount(
+            Number.isFinite(chatId) && chatId > 0
+              ? { chatId, by: 1 }
+              : { by: 1 },
+          ),
+        );
+      }
+    },
+    [dispatch],
+  );
+
+  const syncHomeChatRealtime = useCallback(
+    async (
+      chats: ChatListItem[],
+      realtime?: {
+        channel?: string;
+        event?: string;
+        me?: ChatRealtimeMe | null;
+      } | null,
+    ) => {
+      homeChatMeRef.current = realtime?.me ?? homeChatMeRef.current;
+      homeChatEventRef.current =
+        realtime?.event || homeChatEventRef.current || 'message.sent';
+
+      if (realtime) {
+        await initChatPusher(realtime);
+      }
+
+      const channels = chats.map(
+        item => item.channel || chatChannelName(item.id),
+      );
+      if (realtime?.channel) {
+        channels.push(realtime.channel);
+      }
+
+      const unique = Array.from(new Set(channels.filter(Boolean)));
+      const previous = homeChatChannelsRef.current;
+      const toRemove = previous.filter(name => !unique.includes(name));
+      if (toRemove.length) {
+        await unsubscribeChatChannels(toRemove);
+      }
+
+      if (unique.length) {
+        await subscribeChatChannels(
+          unique,
+          homeChatEventRef.current,
+          applyHomeChatRealtime,
+        );
+      }
+      homeChatChannelsRef.current = unique;
+    },
+    [applyHomeChatRealtime],
+  );
+
+  const fetchChatUnreadCount = useCallback(async () => {
+    try {
+      const response = await chatApi.getChats();
+      if (response.success && response.data) {
+        const merged = mergeChatsUnreadState(
+          response.data.chats ?? [],
+          perChatUnreadRef.current,
+        );
+        dispatch(
+          syncChatsUnread({
+            perChatUnread: merged.perChatUnread,
+            unreadCount: merged.unreadCount,
+          }),
+        );
+        await syncHomeChatRealtime(merged.chats, response.data.realtime);
+      }
+    } catch (error) {
+      console.log('Unread chat count error:', error);
+    }
+  }, [dispatch, syncHomeChatRealtime]);
+
+  fetchChatUnreadCountRef.current = fetchChatUnreadCount;
+
+  useFocusEffect(
+    useCallback(() => {
+      fetchDashboard();
+      fetchMonthlyTarget();
+      fetchAttendanceStatus();
+      fetchUnreadCount();
+      fetchChatUnreadCount();
+      return () => {
+        const channels = homeChatChannelsRef.current;
+        homeChatChannelsRef.current = [];
+        void unsubscribeChatChannels(channels);
+      };
+    }, [
+      fetchDashboard,
+      fetchMonthlyTarget,
+      fetchAttendanceStatus,
+      fetchUnreadCount,
+      fetchChatUnreadCount,
+    ]),
+  );
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+
+    try {
+      await Promise.all([
+        fetchDashboard(),
+        fetchMonthlyTarget(),
+        fetchAttendanceStatus(),
+        fetchUnreadCount(),
+        fetchChatUnreadCount(),
+      ]);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [
+    fetchDashboard,
+    fetchMonthlyTarget,
+    fetchAttendanceStatus,
+    fetchUnreadCount,
+    fetchChatUnreadCount,
+  ]);
+
+  const handleCheckIn = async () => {
+    if (attendanceLoading) return;
+
+    try {
+      setAttendanceLoading(true);
+
+      const response = await employeesApi.markAttendance('check_in');
+
+      if (response.success) {
+        const data = response.data as AttendanceData;
+
+        setCheckInAt(data.check_in_at);
+        setCurrentTime(Date.now());
+
+        dispatch(
+          showToast({
+            message: response.message || 'Checked in successfully.',
+            type: 'success',
+          }),
+        );
+      } else {
+        dispatch(
+          showToast({
+            message: response.message || 'Unable to check in.',
+            type: 'error',
+          }),
+        );
+      }
+    } catch (error: any) {
+      dispatch(
+        showToast({
+          message: error?.message || 'Something went wrong while checking in.',
+          type: 'error',
+        }),
+      );
+    } finally {
+      setAttendanceLoading(false);
+    }
+  };
+
+  const handleCheckOut = async () => {
+    if (attendanceLoading) return;
+
+    try {
+      setAttendanceLoading(true);
+
+      const response = await employeesApi.markAttendance('check_out');
+
+      if (response.success) {
+        setCheckInAt(null);
+
+        dispatch(
+          showToast({
+            message: response.message || 'Checked out successfully.',
+            type: 'success',
+          }),
+        );
+      } else {
+        dispatch(
+          showToast({
+            message: response.message || 'Unable to check out.',
+            type: 'error',
+          }),
+        );
+      }
+    } catch (error: any) {
+      dispatch(
+        showToast({
+          message: error?.message || 'Something went wrong while checking out.',
+          type: 'error',
+        }),
+      );
+    } finally {
+      setAttendanceLoading(false);
+    }
+  };
+
+  const getTeamAvatarColor = (name: string) => {
+    const colors = COLORS.PROFILE_COLORS;
+    return colors[name.length % colors.length];
   };
 
   return (
@@ -286,7 +857,7 @@ export default function HomeView() {
         <View style={styles.header}>
           <View style={styles.headerLeft}>
             <Pressable
-              style={styles.avatar}
+              style={[styles.avatar, { backgroundColor: getTeamAvatarColor(user?.name || '') }]}
               onPress={() => navigate('Profile', {})}
             >
               <Text style={styles.avatarText}>
@@ -299,45 +870,45 @@ export default function HomeView() {
                 {greeting}
               </Text>
 
-              <Text
-                style={styles.userName}
-                numberOfLines={1}
-              >
-                {'Ganesh Singh'}
+              <Text style={styles.userName} numberOfLines={1}>
+                {dashboard?.welcome?.user_name || user?.name?.trim() || 'User'}
               </Text>
             </View>
           </View>
 
           <View style={styles.headerActions}>
-          <View style={styles.headerIconWrap}>
-                <BellIcon width={24} height={24} color="#4C4C5C" />
-                {/* {unreadCount > 0 ? (
-                  <View style={styles.notificationBadge}>
-                    <Text style={styles.notificationBadgeText}>
-                      {formatNotificationBadge(unreadCount)}
-                    </Text>
-                  </View>
-                ) : null} */}
+            <Pressable style={styles.headerIconWrap} onPress={() => navigate('Notification', {})}>
+              <BellIcon width={24} height={24} color="#4C4C5C" />
+              {unreadCount > 0 && (
                 <View style={styles.notificationBadge}>
-                    <Text style={styles.notificationBadgeText}>
-                      10
-                    </Text>
-                  </View>
-              </View>
+                  <Text style={styles.notificationBadgeText}>
+                    {unreadCount > 99 ? '99+' : unreadCount}
+                  </Text>
+                </View>
+              )}
+              {/* <View style={styles.notificationBadge}>
+                <Text style={styles.notificationBadgeText}>
+                  10
+                </Text>
+              </View> */}
+            </Pressable>
             <Pressable
-              style={styles.headerButton}
-              onPress={() => navigate('Support', {})}
+              style={styles.headerIconWrap}
+              onPress={() => navigate('Chat', {})}
             >
-              <View>
-                <Icon
-                  family="Ionicons"
-                  name="chatbubble-ellipses-outline"
-                  size={25}
-                  color="#30343B"
-                />
-
-                <View style={styles.headerNotificationDot} />
-              </View>
+              <Icon
+                family="Ionicons"
+                name="chatbubble-ellipses-outline"
+                size={25}
+                color="#30343B"
+              />
+              {chatUnreadCount > 0 ? (
+                <View style={styles.notificationBadge}>
+                  <Text style={styles.notificationBadgeText}>
+                    {chatUnreadCount > 99 ? '99+' : chatUnreadCount}
+                  </Text>
+                </View>
+              ) : null}
             </Pressable>
           </View>
         </View>
@@ -348,6 +919,14 @@ export default function HomeView() {
         <ScrollView
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.content}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              colors={['#0565C9']}
+              tintColor="#0565C9"
+            />
+          }
         >
           {/* SEARCH */}
           <View style={styles.searchContainer}>
@@ -367,6 +946,112 @@ export default function HomeView() {
             />
           </View>
 
+          {/* ATTENDANCE */}
+          <View style={styles.card}>
+            <View style={styles.left}>
+              <View style={styles.iconContainer}>
+                <Icon
+                  family="Ionicons"
+                  name="time-outline"
+                  size={25}
+                  color="#0565C9"
+                />
+              </View>
+
+              <View style={styles.info}>
+                <Text style={styles.title}>
+                  {isCheckedIn ? 'You are checked in' : 'Attendance'}
+                </Text>
+
+                {isCheckedIn ? (
+                  <>
+                    <Text style={styles.checkInTime}>
+                      Check-in time: {formatCheckInTime(checkInAt!)}
+                    </Text>
+
+                    <Text style={styles.timer}>
+                      {formatDuration(elapsedSeconds)}
+                    </Text>
+                  </>
+                ) : (
+                  <Text style={styles.subtitle}>
+                    You haven't checked in yet
+                  </Text>
+                )}
+              </View>
+            </View>
+
+            <Pressable
+              style={[
+                styles.button,
+                isCheckedIn && styles.checkOutButton,
+                (attendanceLoading || !attendanceLoaded) &&
+                styles.disabledButton,
+              ]}
+              disabled={attendanceLoading || !attendanceLoaded}
+              onPress={isCheckedIn ? handleCheckOut : handleCheckIn}
+            >
+              <Text style={styles.buttonText}>
+                {attendanceLoading
+                  ? 'Please wait...'
+                  : isCheckedIn
+                    ? 'Check Out'
+                    : 'Check In'}
+              </Text>
+            </Pressable>
+          </View>
+
+          {showMonthlyTarget && monthlyTarget ? (
+            <View style={styles.monthlyTargetCard}>
+              <View style={styles.monthlyTargetInfo}>
+                <Text style={styles.monthlyTargetTitle}>
+                  {monthlyTarget.title?.trim() || 'Monthly Target'}
+                </Text>
+                <Text style={styles.monthlyTargetPeriod}>
+                  {monthlyTarget.period_label?.trim() ||
+                    (monthlyTarget.period
+                      ? `(${monthlyTarget.period})`
+                      : '')}
+                </Text>
+                <Text style={styles.monthlyTargetAmount}>
+                  {monthlyTarget.amount_label?.trim() ||
+                    monthlyTarget.achieved_label?.trim() ||
+                    '₹0'}
+                </Text>
+                <Text style={styles.monthlyTargetStatus}>
+                  {monthlyTarget.status_text?.trim() ||
+                    `achieved ${monthlyTarget.achieved_label || '₹0'} of ${monthlyTarget.target_label || '₹0'
+                    }`}
+                </Text>
+              </View>
+
+              <View style={styles.monthlyTargetProgressWrap}>
+                <Svg width={PROGRESS_SIZE} height={PROGRESS_SIZE}>
+                  <Circle
+                    cx={PROGRESS_SIZE / 2}
+                    cy={PROGRESS_SIZE / 2}
+                    r={PROGRESS_RADIUS}
+                    stroke="rgba(255,255,255,0.28)"
+                    strokeWidth={PROGRESS_STROKE}
+                    fill="none"
+                  />
+                  <Circle
+                    cx={PROGRESS_SIZE / 2}
+                    cy={PROGRESS_SIZE / 2}
+                    r={PROGRESS_RADIUS}
+                    stroke="#FFFFFF"
+                    strokeWidth={PROGRESS_STROKE}
+                    fill="none"
+                    strokeDasharray={`${PROGRESS_CIRCUMFERENCE} ${PROGRESS_CIRCUMFERENCE}`}
+                    strokeDashoffset={progressStrokeDashoffset}
+                    strokeLinecap="round"
+                    transform={`rotate(-90 ${PROGRESS_SIZE / 2} ${PROGRESS_SIZE / 2})`}
+                  />
+                </Svg>
+              </View>
+            </View>
+          ) : null}
+
           {/* TODAY'S SUMMARY */}
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>
@@ -375,86 +1060,102 @@ export default function HomeView() {
           </View>
 
           <View style={styles.summaryGrid}>
-            {SUMMARY_ITEMS.map(item => (
-              <Pressable
-                key={item.id}
-                style={({ pressed }) => [
-                  styles.summaryCard,
-                  { opacity: pressed ? 0.75 : 1 },
-                ]}
-              >
-                <View
-                  style={[
-                    styles.summaryIcon,
-                    { backgroundColor: item.iconBg },
-                  ]}
+            {dashboard?.account_summary?.map(item => {
+              const iconMap: Record<string, string> = {
+                total_leads: 'people-outline',
+                pending_follow_ups: 'clipboard-outline',
+                pending_quotations: 'time-outline',
+                meetings_scheduled: 'calendar-outline',
+                overdue_tasks: 'alert-circle-outline',
+              };
+
+              const colorMap: Record<string, { color: string; bg: string }> = {
+                blue: { color: '#0565C9', bg: '#EAF4FF' },
+                green: { color: '#00BFA6', bg: '#E6FBF7' },
+                yellow: { color: '#FFB42B', bg: '#FFF7E8' },
+                purple: { color: '#8B78FF', bg: '#F0EDFF' },
+                red: { color: '#FF5B7F', bg: '#FFF0F4' },
+              };
+
+              const appearance = colorMap[item.tone] || colorMap.blue;
+
+              return (
+                <Pressable
+                  key={item.key}
+                  style={styles.summaryCard}
                 >
-                  <Icon
-                    family={item.iconFamily}
-                    name={item.icon}
-                    size={23}
-                    color={item.iconColor}
-                  />
-                </View>
+                  <View
+                    style={[
+                      styles.summaryIcon,
+                      { backgroundColor: appearance.bg },
+                    ]}
+                  >
+                    <Icon
+                      family="Ionicons"
+                      name={iconMap[item.key] || 'stats-chart-outline'}
+                      size={23}
+                      color={appearance.color}
+                    />
+                  </View>
 
-                <Text style={styles.summaryValue}>
-                  {item.value}
-                </Text>
+                  <Text style={styles.summaryValue}>
+                    {item.value}
+                  </Text>
 
-                <Text style={styles.summaryLabel}>
-                  {item.title}
-                </Text>
-              </Pressable>
-            ))}
+                  <Text style={styles.summaryLabel}>
+                    {item.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
 
-          {/* TASK OVERVIEW */}
+          {/* PENDING APPROVALS */}
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>
-              Task Overview
+              {dashboard?.pending_approvals?.title || 'Pending Approvals'}
             </Text>
 
             <Pressable
-              onPress={() => navigate('Support', {})}
+              onPress={() =>
+                navigate(
+                  canViewFollowUps ? 'Followup' : 'Quotation',
+                  {},
+                )
+              }
             >
               <Text style={styles.viewAll}>
-                View All Tasks
+                {dashboard?.pending_approvals?.view_all?.label ||
+                  'View All Tasks'}
               </Text>
             </Pressable>
           </View>
 
           <View style={styles.taskContainer}>
-            {TASK_ITEMS.map(item => (
-              <Pressable
-                key={item.id}
-                style={({ pressed }) => [
-                  styles.taskRow,
-                  { opacity: pressed ? 0.75 : 1 },
-                ]}
-              >
-                <View
-                  style={[
-                    styles.taskIcon,
-                    { backgroundColor: item.iconBg },
-                  ]}
+            {dashboard?.pending_approvals?.items?.map(item => {
+              const ApprovalIcon = getPendingApprovalIcon(
+                item.key,
+                item.label,
+              );
+
+              return (
+                <Pressable
+                  key={item.key}
+                  style={styles.taskRow}
+                  onPress={() =>
+                    handlePendingApprovalPress(item.key, item.label)
+                  }
                 >
-                  <Icon
-                    family="Ionicons"
-                    name={item.icon}
-                    size={22}
-                    color={item.iconColor}
-                  />
-                </View>
+                  <View style={styles.taskIcon}>
+                    <ApprovalIcon width={36} height={36} />
+                  </View>
 
-                <Text style={styles.taskTitle}>
-                  {item.title}
-                </Text>
+                  <Text style={styles.taskTitle}>{item.label}</Text>
 
-                <Text style={styles.taskValue}>
-                  {item.value}
-                </Text>
-              </Pressable>
-            ))}
+                  <Text style={styles.taskValue}>{item.value}</Text>
+                </Pressable>
+              );
+            })}
           </View>
 
           {/* QUICK ACTION */}
@@ -465,33 +1166,31 @@ export default function HomeView() {
           </View>
 
           <View style={styles.quickActionRow}>
-            {QUICK_ACTIONS.map(action => (
-              <Pressable
-                key={action.id}
-                style={({ pressed }) => [
-                  styles.quickAction,
-                  { opacity: pressed ? 0.65 : 1 },
-                ]}
-                onPress={() => handleQuickAction(action.id)}
-              >
-                <View style={styles.quickActionIcon}>
-                  <Icon
-                    family="Ionicons"
-                    name={action.icon}
-                    size={28}
-                    color="#0565C9"
-                  />
-                </View>
+            {quickActions.map(action => {
+              const ActionIcon = action.Icon;
+              return (
+                <Pressable
+                  key={action.id}
+                  style={({ pressed }) => [
+                    styles.quickAction,
+                    { opacity: pressed ? 0.65 : 1 },
+                  ]}
+                  onPress={() => handleQuickAction(action.id)}
+                >
+                  <View style={styles.quickActionIcon}>
+                    <ActionIcon width={36} height={36} />
+                  </View>
 
-                <Text style={styles.quickActionTitle}>
-                  {action.title}
-                </Text>
+                  <Text style={styles.quickActionTitle}>
+                    {action.title}
+                  </Text>
 
-                <Text style={styles.quickActionSubtitle}>
-                  {action.subtitle}
-                </Text>
-              </Pressable>
-            ))}
+                  <Text style={styles.quickActionSubtitle}>
+                    {action.subtitle}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
 
           {/* TEAM PERFORMANCE */}
@@ -500,7 +1199,7 @@ export default function HomeView() {
               Team Performance
             </Text>
 
-            <Pressable>
+            <Pressable onPress={() => navigate('Reports', {})}>
               <Text style={styles.viewAll}>
                 View All
               </Text>
@@ -509,45 +1208,52 @@ export default function HomeView() {
 
           {/* FILTERS */}
           <View style={styles.filterRow}>
-            <Pressable
-              style={[
-                styles.filterButton,
-                styles.filterButtonActive,
-              ]}
-            >
-              <Text style={styles.filterTextActive}>
-                All
-              </Text>
-            </Pressable>
+            {[
+              { label: 'Today', value: 'today' },
+              { label: 'Last 7 days', value: '7d' },
+              { label: 'Last Month', value: 'month' },
+            ].map(period => {
+              const isActive = selectedPeriod === period.value;
 
-            <Pressable style={styles.filterButton}>
-              <Text style={styles.filterText}>
-                Cold Calling
-              </Text>
-            </Pressable>
-
-            <Pressable style={styles.filterButton}>
-              <Text style={styles.filterText}>
-                JD Leads
-              </Text>
-            </Pressable>
+              return (
+                <Pressable
+                  key={period.value}
+                  style={[
+                    styles.filterButton,
+                    isActive && styles.filterButtonActive,
+                  ]}
+                  onPress={() => setSelectedPeriod(period.value)}
+                >
+                  <Text
+                    style={
+                      isActive
+                        ? styles.filterTextActive
+                        : styles.filterText
+                    }
+                  >
+                    {period.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
 
           {/* TEAM CARDS */}
-          {TEAM_MEMBERS.map(member => (
+          {dashboard?.team_performance?.members?.slice(0, 5).map(member => (
             <View
               key={member.id}
               style={styles.teamCard}
             >
               <View style={styles.teamHeader}>
-                <View
-                  style={[
-                    styles.teamAvatar,
-                    { backgroundColor: member.color },
-                  ]}
-                >
+                <View style={[
+                  styles.teamAvatar,
+                  {
+                    backgroundColor:
+                      getTeamAvatarColor(member.name),
+                  },
+                ]}>
                   <Text style={styles.teamAvatarText}>
-                    {member.initial}
+                    {member.initial || member.name.charAt(0)}
                   </Text>
                 </View>
 
@@ -557,17 +1263,9 @@ export default function HomeView() {
                   </Text>
 
                   <Text style={styles.teamDesignation}>
-                    {member.designation}
+                    {member.role}
                   </Text>
                 </View>
-
-                {member.top && (
-                  <View style={styles.topBadge}>
-                    <Text style={styles.topBadgeText}>
-                      Top
-                    </Text>
-                  </View>
-                )}
               </View>
 
               <View style={styles.performanceRow}>
@@ -575,99 +1273,86 @@ export default function HomeView() {
                   <Text style={styles.performanceValue}>
                     {member.leads}
                   </Text>
-                  <Text style={styles.performanceLabel}>
-                    LEADS
-                  </Text>
+                  <Text style={styles.performanceLabel}>LEADS</Text>
                 </View>
 
                 <View style={styles.performanceItem}>
                   <Text style={styles.performanceValue}>
-                    {member.calls}
+                    {member.calling}
                   </Text>
-                  <Text style={styles.performanceLabel}>
-                    CALLS
-                  </Text>
+                  <Text style={styles.performanceLabel}>CALLS</Text>
                 </View>
 
                 <View style={styles.performanceItem}>
                   <Text style={styles.performanceValue}>
                     {member.deals}
                   </Text>
-                  <Text style={styles.performanceLabel}>
-                    DEALS
-                  </Text>
+                  <Text style={styles.performanceLabel}>DEALS</Text>
                 </View>
 
                 <View style={styles.performanceItem}>
                   <Text style={styles.performanceValue}>
-                    {member.conversion}
+                    {member.conversion ?? member.conv}%
                   </Text>
-                  <Text style={styles.performanceLabel}>
-                    CONV.
-                  </Text>
+                  <Text style={styles.performanceLabel}>CONV.</Text>
                 </View>
               </View>
             </View>
           ))}
 
           {/* RECENT ACTIVITIES */}
-          <View style={[styles.sectionHeader,{marginTop: 16}]}>
+          <View style={[styles.sectionHeader, { marginTop: 16 }]}>
             <Text style={styles.sectionTitle}>
               Recent Activities
             </Text>
 
-            <Pressable>
+            {canViewLeads && <Pressable onPress={() => navigate('Leads', {})}>
               <Text style={styles.viewAll}>
                 View All
               </Text>
-            </Pressable>
+            </Pressable>}
           </View>
 
           <View style={styles.activitiesCard}>
-            {ACTIVITIES.map((activity, index) => (
-              <View
-                key={activity.id}
-                style={styles.activityRow}
-              >
-                <View style={styles.activityIconContainer}>
-                  <View
-                    style={[
-                      styles.activityIcon,
-                      {
-                        backgroundColor:
-                          activity.iconBg,
-                      },
-                    ]}
+            {dashboard?.recent_activities?.items?.length ? (
+              dashboard.recent_activities.items.map((activity, index) => {
+                const ActivityIcon = getRecentActivityIcon(activity.message);
+                const isLast =
+                  index === dashboard.recent_activities.items.length - 1;
+
+                return (
+                  <Pressable
+                    key={activity.id}
+                    style={styles.activityItem}
+                    onPress={() =>
+                      navigate('LeadDetails', { leadId: activity.id })
+                    }
                   >
-                    <Icon
-                      family="Ionicons"
-                      name={activity.icon}
-                      size={18}
-                      color={activity.iconColor}
-                    />
-                  </View>
+                    <View style={styles.activityTimeline}>
+                      {!isLast && <View style={styles.activityLine} />}
 
-                  {index !== ACTIVITIES.length - 1 && (
-                    <View
-                      style={styles.activityLine}
-                    />
-                  )}
-                </View>
+                      <View style={styles.activityIconWrap}>
+                        <ActivityIcon width={32} height={32} />
+                      </View>
+                    </View>
 
-                <View style={styles.activityContent}>
-                  <Text
-                    style={styles.activityTitle}
-                    numberOfLines={1}
-                  >
-                    {activity.title}
-                  </Text>
+                    <View style={styles.activityContent}>
+                      <Text style={styles.activityMessage}>
+                        {activity.message.trim()}
+                      </Text>
 
-                  <Text style={styles.activityTime}>
-                    {activity.time}
-                  </Text>
-                </View>
-              </View>
-            ))}
+                      <Text style={styles.activityTime}>
+                        {activity.time}
+                      </Text>
+                    </View>
+                  </Pressable>
+                );
+              })
+            ) : (
+              <Text style={styles.activityTime}>
+                No recent activities found.
+              </Text>
+            )}
           </View>
 
           <View style={styles.bottomSpace} />
