@@ -179,13 +179,14 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#F0EDFF',
+    backgroundColor: '#64748B',
   },
 
   statusBadgeText: {
     fontSize: 12,
-    color: '#6B5CE7',
-    fontFamily: 'BalooBhai2-Regular',
+    color: '#FFFFFF',
+    fontFamily: 'BalooBhai2-Medium',
+    fontWeight: '500',
   },
 
   addContactButton: {

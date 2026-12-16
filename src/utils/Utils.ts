@@ -1,4 +1,6 @@
 import { COLORS } from '../assets/themes/colors';
+import RNFS from 'react-native-fs';
+import { ModulePermission } from '../store/slices/authSlice';
 
 export const getColorFromName = (name?: string) => {
   if (!name || !name.trim()) {
@@ -40,4 +42,81 @@ export const formatMobile = (code?: string | null, mobile?: string | null) => {
     number = Number(number).toFixed(0);
   }
   return code?.trim() ? `+${code.trim()} ${number}` : number;
+};
+
+export const getUniqueFilePath = async (
+  directory: string,
+  fileName: string,
+): Promise<string> => {
+  const dotIndex = fileName.lastIndexOf('.');
+  const name = dotIndex > 0 ? fileName.substring(0, dotIndex) : fileName;
+  const extension = dotIndex > 0 ? fileName.substring(dotIndex) : '';
+
+  let filePath = `${directory}/${fileName}`;
+  let index = 1;
+
+  while (await RNFS.exists(filePath)) {
+    filePath = `${directory}/${name} (${index})${extension}`;
+    index++;
+  }
+
+  return filePath;
+};
+
+export const hasModuleAccess = (
+  permissions: ModulePermission[],
+  moduleKey: string,
+) => {
+  const permission = permissions.find(
+    item => item.module_key === moduleKey,
+  );
+
+  return (
+    permission?.can_view === true &&
+    permission?.is_visible_view === true
+  );
+};
+
+export const hasPermission = (
+  permissions: ModulePermission[],
+  moduleKey: string,
+  action: 'view' | 'add' | 'edit' | 'delete',
+) => {
+  const permission = permissions.find(
+    item => item.module_key === moduleKey,
+  );
+
+  return (
+    permission?.[`can_${action}`] === true &&
+    permission?.[`is_visible_${action}`] === true
+  );
+};
+
+/** Lead status badge colors (shared across Leads, Follow-up, etc.). */
+export const getLeadStatusColor = (status?: string | null) => {
+  switch ((status || '').trim().toLowerCase()) {
+    case 'new':
+      return '#075DB3';
+    case 'contacted':
+      return '#45BDD5';
+    case 'qualified':
+      return '#14B8A6';
+    case 'negotiation':
+      return '#F06292';
+    case 'quote send':
+    case 'quote sent':
+    case 'quotation sent':
+    case 'quotation send':
+      return '#7E57C2';
+    case 'won':
+    case 'deal done':
+      return '#00C896';
+    case 'lost':
+    case 'not interested':
+      return '#9CA3AF';
+    case 'nurturing':
+      return '#FFB74D';
+    default:
+      return '#64748B';
+  }
 };

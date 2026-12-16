@@ -66,7 +66,7 @@ export type CrmQuotation = {
   po_document_url?: string | null;
   po_journey_status?: string | null;
   deal_type?: string | null;
-  sent_cc_emails?: string[] | null;
+  sent_cc_emails?: string | null;
   invoice_sent_at?: string | null;
   invoice_sent_emails?: string[] | null;
   invoice_sent_cc_emails?: string[] | null;
@@ -76,6 +76,9 @@ export type CrmQuotation = {
   version_total?: number | null;
   is_latest_version?: boolean;
   is_locked?: boolean;
+  discount_sent?: boolean;
+  requested_discount?: string | number | null;
+  approved_discount?: string | number | null;
 };
 
 export type QuotationsPagination = {
@@ -85,10 +88,17 @@ export type QuotationsPagination = {
   total: number;
 };
 
+export type DiscountStatusCounts = {
+  pending: number;
+  approved: number;
+  rejected: number;
+  all: number;
+};
+
 export type QuotationsResponseData = {
   quotations: CrmQuotation[];
   pagination: QuotationsPagination;
-  status_counts: Record<string, number>;
+  status_counts: DiscountStatusCounts;
 };
 
 export type GetQuotationsParams = {
@@ -99,6 +109,30 @@ export type GetQuotationsParams = {
   from?: string;
   to?: string;
   page?: number;
+  id?: number | string;
+};
+
+export type QuotationSheet = {
+  letter?: string;
+  plan?: QuotationPlan;
+  qty?: number | string | null;
+  sub?: number | string | null;
+  discountAmt?: number | string | null;
+  gstAmt?: number | string | null;
+  grand?: number | string | null;
+  period?: string | null;
+};
+
+export type QuotationPreviewItem = CrmQuotation & {
+  html?: string | null;
+  message?: string | null;
+  content?: string | null;
+  body?: string | null;
+  sheets?: QuotationSheet[];
+};
+
+export type QuotationPreviewData = {
+  quotation?: QuotationPreviewItem | QuotationPreviewItem[];
 };
 
 export type QuotationFormPlan = {
@@ -113,7 +147,7 @@ export type QuotationFormPlan = {
 };
 
 export type QuotationFormSample = {
-  deal_type: string;
+  order_type: string;
   lead_id: number | null;
   salutation: string;
   name: string;
@@ -158,6 +192,9 @@ export type QuotationFormLead = {
   domain_end: string | null;
   lead_priority: string | null;
   contacts: QuotationFormContact[];
+  services: QuotationFormService[];
+  current_service_info: QuotationFormService;
+  our_service_plan_detail: QuotationFormService;
 };
 
 export type QuotationFormService = {
@@ -217,9 +254,193 @@ export type QuotationDetailLead = {
 };
 
 export type QuotationDetailData = {
-  quotation: CrmQuotation & { lead?: QuotationDetailLead | null };
+  quotation:
+    | (CrmQuotation & { lead?: QuotationDetailLead | null })
+    | (CrmQuotation & { lead?: QuotationDetailLead | null })[];
   is_latest?: boolean;
   is_locked?: boolean;
+};
+
+export type SendQuotationMailPayload = {
+  quotation_id: number;
+  emails: string;
+  cc?: string;
+};
+
+export type QuotationActivityData = {
+  quotation?: CrmQuotation | CrmQuotation[];
+  quotation_no?: string | null;
+  quotation_status?: string | null;
+  invoice_status?: string | null;
+  customer_status?: string | null;
+  summary?: unknown;
+  timeline?: unknown;
+  activities?: unknown;
+  history?: unknown;
+  events?: unknown;
+} & Partial<CrmQuotation>;
+
+export type SendInvoiceMailPayload = {
+  quotation_id: number;
+  emails: string;
+  cc?: string;
+};
+
+export type QuotationEmailSuggestion = {
+  value: string;
+  email: string;
+  label: string;
+  meta: string;
+  lead_id: number | null;
+  company_name: string | null;
+  name: string;
+  salutation: string | null;
+  gstin: string | null;
+  mobile: string | null;
+  mobile_code: string | null;
+};
+
+export type QuotationEmailSuggestionsResponse = {
+  success: boolean;
+  message: string;
+  data: QuotationEmailSuggestion[];
+  emails: QuotationEmailSuggestion[];
+  level: string;
+};
+
+export type DiscountRequestStatus = 'pending' | 'approved' | 'rejected' | 'all';
+
+export type DiscountRequestUser = {
+  id: number;
+  name: string;
+  email?: string | null;
+};
+
+export type DiscountRequestItem = {
+  id: number;
+  quotation_no?: string | null;
+  company_name?: string | null;
+  name?: string | null;
+  email?: string | null;
+  assigned_to?: string | null;
+  discount?: number | string | null;
+  requested_discount?: number | string | null;
+  approved_discount?: number | string | null;
+  remark?: string | null;
+  rejection_reason?: string | null;
+  employee?: string | null;
+  employee_id?: number | null;
+  discount_status?: string | null;
+  discount_status_label?: string | null;
+  can_approve?: boolean;
+  requested_by?: DiscountRequestUser | null;
+  discount_decided_by?: DiscountRequestUser | string | null;
+  discount_decided_at?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+};
+
+export type DiscountRequestsPagination = {
+  page_no?: number;
+  item_per_page?: number;
+  current_page: number;
+  last_page: number;
+  per_page: number;
+  total: number;
+};
+
+export type DiscountRequestsStatusCounts = {
+  pending: number;
+  approved: number;
+  rejected: number;
+  all: number;
+};
+
+export type DiscountRequestsResponseData = {
+  items: DiscountRequestItem[];
+  count?: number;
+  pagination: DiscountRequestsPagination;
+  status_counts: DiscountRequestsStatusCounts;
+};
+
+export type GetDiscountRequestsParams = {
+  status?: DiscountRequestStatus;
+  search?: string;
+  page_no?: number;
+  item_per_page?: number;
+};
+
+export type DiscountRequestRespondPayload = {
+  action: 'approve' | 'reject';
+  rejection_reason?: string;
+};
+
+export type DiscountRequestRespondData = {
+  action: 'approve' | 'reject';
+  reason?: string | null;
+  rejection_reason?: string | null;
+  quotation?: {
+    id: number;
+    quotation_no?: string | null;
+    discount?: number | string | null;
+    requested_discount?: number | string | null;
+    approved_discount?: number | string | null;
+    discount_status?: string | null;
+    discount_remark?: string | null;
+    discount_rejection_reason?: string | null;
+    discount_approver_id?: number | null;
+    discount_approver_name?: string | null;
+    discount_decided_by?: string | null;
+    discount_decided_at?: string | null;
+  };
+};
+
+export type DiscountRequestEmployeeOption = {
+  id: number;
+  name: string;
+  email?: string | null;
+  role?: string | null;
+  role_label?: string | null;
+  value?: string | number;
+  label?: string | null;
+};
+
+export type DiscountRequestFormField = {
+  key: string;
+  label: string;
+  type: string;
+  required?: boolean;
+  aliases?: string[];
+  options?: DiscountRequestEmployeeOption[];
+  value?: string | number | null;
+  min?: number;
+  max?: number;
+  step?: number;
+};
+
+export type DiscountRequestFormData = {
+  max_discount?: number | null;
+  allowed_discount?: number | null;
+  discount?: number | string | null;
+  requested_discount?: number | string | null;
+  approved_discount?: number | string | null;
+  discount_status?: string | null;
+  remark?: string | null;
+  rejection_reason?: string | null;
+  employee?: string | null;
+  employee_id?: number | null;
+  can_approve?: boolean;
+  form?: {
+    title?: string;
+    fields?: DiscountRequestFormField[];
+  };
+  employees?: DiscountRequestEmployeeOption[];
+};
+
+export type SubmitDiscountRequestPayload = {
+  employee: string;
+  requested_discount: number;
+  remark?: string;
 };
 
 export const quotationsApi = {
@@ -232,12 +453,12 @@ export const quotationsApi = {
     apiClient.get<QuotationDetailData>(
       `/quotations/${encodeURIComponent(String(quotationId))}`,
     ),
+  getQuotationDetails: (quotationId: number | string) =>
+    apiClient.get<QuotationPreviewData>(
+      `/quotations/${quotationId}`,
+    ),
   getCreateFormData: (params: GetQuotationCreateFormParams = {}) =>
-    apiClient.get<{
-      success: boolean;
-      message: string;
-      data: QuotationCreateFormData;
-    }>(`/quotations/create${buildQuery(params)}`),
+    apiClient.get<QuotationCreateFormData>(`/quotations/create${buildQuery(params)}`),
   createQuotation: (payload: QuotationFormSample) =>
     apiClient.post('/quotation-create', payload),
   updateQuotation: (quotationId: number | string, payload: QuotationFormSample) =>
@@ -245,4 +466,68 @@ export const quotationsApi = {
       `/quotations/${encodeURIComponent(String(quotationId))}/update`,
       payload,
     ),
+  // Send quotation via email
+  sendQuotationMail: (payload: SendQuotationMailPayload) =>
+    apiClient.post('/quotations/send-mail', payload),
+  getQuotationActivity: (quotationId: number | string) =>
+    apiClient.get<QuotationActivityData>(
+      `/quotations/${encodeURIComponent(String(quotationId))}/activity`,
+    ),
+  // Send invoice via email
+  sendInvoiceMail: (payload: SendInvoiceMailPayload) =>
+    apiClient.post('/quotations/send-invoice-mail', payload),
+  // Download invoice PDF
+ downloadInvoice: (quotationId: number | string) =>
+   apiClient.get(
+     `/quotations/${encodeURIComponent(String(quotationId))}/invoice/download`,
+   ), 
+  // Download quotation PDF
+downloadQuotation: (quotationId: number | string) =>
+  apiClient.get(
+    `/quotations/${encodeURIComponent(String(quotationId))}/download`
+  ),
+updateQuotationStatus: (
+  quotationId: string | number,
+  payload: {
+    quotation_status: string;
+    invoice_status: string;
+  },
+) =>
+  apiClient.post(
+    `/quotations/${encodeURIComponent(String(quotationId))}/status`,
+    payload,
+  ),
+getEmailSuggestions: (q: string) =>
+  apiClient.get<QuotationEmailSuggestionsResponse['data']>(
+    `/quotations/email-suggestions${buildQuery({ q })}`,
+  ),
+getDiscountRequests: (params: GetDiscountRequestsParams = {}) =>
+  apiClient.get<DiscountRequestsResponseData>(
+    `/quotations/discount-requests${buildQuery({
+      status: params.status,
+      search: params.search?.trim(),
+      page_no: params.page_no,
+      item_per_page: params.item_per_page,
+    })}`,
+  ),
+respondDiscountRequest: (
+  quotationId: number | string,
+  payload: DiscountRequestRespondPayload,
+) =>
+  apiClient.post<DiscountRequestRespondData>(
+    `/quotations/${encodeURIComponent(String(quotationId))}/discount-request/respond`,
+    payload,
+  ),
+getDiscountRequestForm: (quotationId: number | string) =>
+  apiClient.get<DiscountRequestFormData>(
+    `/quotations/${encodeURIComponent(String(quotationId))}/discount-request`,
+  ),
+submitDiscountRequest: (
+  quotationId: number | string,
+  payload: SubmitDiscountRequestPayload,
+) =>
+  apiClient.post(
+    `/quotations/${encodeURIComponent(String(quotationId))}/discount-request`,
+    payload,
+  ),
 };

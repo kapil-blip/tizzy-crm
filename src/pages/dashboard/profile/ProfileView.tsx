@@ -23,8 +23,10 @@ import {
 import {
   getColorFromName,
   getInitialFromName,
+  hasModuleAccess,
 } from '../../../utils/Utils';
 import styles from './ProfileStyle';
+import Header from '../../../components/Header';
 
 type MenuItem = {
   id: string;
@@ -34,7 +36,20 @@ type MenuItem = {
   route?: string;
 };
 
+const EMPLOYEE_MANAGEMENT_MODULE_KEYS = [
+  'employees',
+  'employee_permissions',
+  'attendance_overview',
+] as const;
+
 const MENU_ITEMS: MenuItem[] = [
+  {
+    id: 'employee',
+    label: 'Employee Management',
+    icon: 'users',
+    iconFamily: 'Feather',
+    route: 'Employee',
+  },
   {
     id: 'activity',
     label: 'My Activity',
@@ -47,25 +62,34 @@ const MENU_ITEMS: MenuItem[] = [
     label: 'Reports & Analytics',
     icon: 'bar-chart-2',
     iconFamily: 'Feather',
+    route: 'Reports',
   },
+  // {
+  //   id: 'security',
+  //   label: 'Security',
+  //   icon: 'shield',
+  //   iconFamily: 'Feather',
+  // },
+  // {
+  //   id: 'help',
+  //   label: 'Help & Support',
+  //   icon: 'headset',
+  //   iconFamily: 'MaterialCommunityIcons',
+  //   route: 'HelpSupport',
+  // },
   {
-    id: 'security',
-    label: 'Security',
-    icon: 'shield',
-    iconFamily: 'Feather',
-  },
-  {
-    id: 'help',
-    label: 'Help & Support',
-    icon: 'headset',
-    iconFamily: 'MaterialCommunityIcons',
-    route: 'HelpSupport',
+    id: 'crm',
+    label: 'CRM Settings',
+    icon: 'cog',
+    iconFamily: 'Ionicons',
+    route: 'CRMSettings',
   },
 ];
 
 export default function ProfileView() {
   const dispatch = useAppDispatch();
   const user = useAppSelector(state => state.auth.user);
+  const permissions = useAppSelector(state => state.auth.permissions);
   const [search, setSearch] = useState('');
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
@@ -83,13 +107,24 @@ export default function ProfileView() {
     [displayName],
   );
 
+  const canViewEmployeeManagement = EMPLOYEE_MANAGEMENT_MODULE_KEYS.some(key =>
+    hasModuleAccess(permissions, key),
+  );
+  const canViewCrmSettings = hasModuleAccess(permissions, 'crm_settings');
+
   const filteredMenu = useMemo(() => {
     const query = search.trim().toLowerCase();
-    if (!query) return MENU_ITEMS;
-    return MENU_ITEMS.filter(item =>
-      item.label.toLowerCase().includes(query),
-    );
-  }, [search]);
+    return MENU_ITEMS.filter(item => {
+      if (item.id === 'employee' && !canViewEmployeeManagement) {
+        return false;
+      }
+      if (item.id === 'crm' && !canViewCrmSettings) {
+        return false;
+      }
+      if (!query) return true;
+      return item.label.toLowerCase().includes(query);
+    });
+  }, [canViewCrmSettings, canViewEmployeeManagement, search]);
 
   const handleMenuPress = (item: MenuItem) => {
     if (item.route) {
@@ -133,43 +168,7 @@ export default function ProfileView() {
         barStyle="dark-content"
         translucent={false}
       />
-
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>Profile</Text>
-
-        <View style={styles.headerActions}>
-          <Pressable
-            style={({ pressed }) => [
-              styles.headerIconWrap,
-              { opacity: pressed ? 0.6 : 1 },
-            ]}
-            onPress={() => {
-              // TODO: notifications
-            }}
-          >
-            <BellIcon width={22} height={22} />
-            <View style={styles.badgeDot} />
-          </Pressable>
-
-          <Pressable
-            style={({ pressed }) => [
-              styles.headerIconWrap,
-              { opacity: pressed ? 0.6 : 1 },
-            ]}
-            onPress={() => {
-              // TODO: chat / messages
-            }}
-          >
-            <Icon
-              family="Ionicons"
-              name="chatbubble-ellipses-outline"
-              size={22}
-              color="#1E1E1E"
-            />
-            <View style={styles.badgeDot} />
-          </Pressable>
-        </View>
-      </View>
+      <Header title="Profile" showNotificationAndChat />
       <View style={styles.bottomShadow} />
 
       <ScrollView

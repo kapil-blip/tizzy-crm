@@ -314,6 +314,11 @@ const styles = StyleSheet.create({
   domainUnavailable: {
     color: COLORS.ERROR,
   },
+  helperText: {
+    fontSize: 12,
+    color: '#7A8699',
+    marginTop: 4,
+  },
 });
 
 export default styles;

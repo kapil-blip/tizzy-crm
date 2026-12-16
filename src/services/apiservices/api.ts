@@ -178,6 +178,10 @@ class ApiClient {
     return this.request<T>('POST', endpoint, body, requireAuth);
   }
 
+  delete<T>(endpoint: string, requireAuth = true) {
+    return this.request<T>('DELETE', endpoint, undefined, requireAuth);
+  }
+
   async saveToken(token: string): Promise<void> {
     try {
       await Keychain.setGenericPassword('authToken', token, {

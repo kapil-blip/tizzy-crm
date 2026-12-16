@@ -1,9 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   FlatList,
   Linking,
   Pressable,
+  RefreshControl,
   StatusBar,
   Text,
   TextInput,
@@ -16,191 +18,331 @@ import styles from './FollowupStyle';
 import { COLORS } from '../../../assets/themes/colors';
 import Header from '../../../components/Header';
 import FilterIcon from '../../../assets/images/option-filter.svg';
+import followupApi from '../../../services/apiservices/followupApi';
+import { navigate } from '../../../navigation/NavigationService';
+import { getLeadStatusColor } from '../../../utils/Utils';
 
-type FilterType = 'All' | 'Calls' | 'Meetings' | 'Renewals';
-
-type FollowUpType = 'Call' | 'Meeting'|'Renewal';
-
-type FollowUpStatus = 'Overdue' | 'Today' | 'Pending';
+type FilterType = 'All' | 'Overdue' | 'Today' | 'Upcoming';
 
 type FollowUpItem = {
   id: string;
   name: string;
   company: string;
   email: string;
-  date: string;
+  date: Date;
   time: string;
   note: string;
-  type: FollowUpType;
-  status: FollowUpStatus;
-  action: 'Call Now' | 'Join Meet' | 'Reminder';
-  reminder?: string;
+  type: 'Call';
+  status: string;
+  action: 'Call Now';
   phone?: string;
+  assign_to: string;
 };
 
-const FOLLOW_UP_DATA: FollowUpItem[] = [
-  {
-    id: '1',
-    name: 'Priya Sharma',
-    company: 'Design Studio In.',
-    email: 'priya@designstudio.in',
-    date: '06-05-2026',
-    time: '11:30 AM',
-    note:
-      'Call to discuss enterprise pricing and finalize quotation #1042',
-    type: 'Call',
-    status: 'Overdue',
-    action: 'Call Now',
-    phone: '9876543210',
-  },
-  {
-    id: '2',
-    name: 'Sashi Kamal',
-    company: 'Tech Solutions Ltd.',
-    email: 'amit.k@techsolutions.com',
-    date: '05-05-2026',
-    time: '11:30 AM',
-    note:
-      'Product demo meeting via Google Meet to showcase the new CRM features.',
-    type: 'Meeting',
-    status: 'Today',
-    action: 'Join Meet',
-    reminder: 'Tomorrow, 11:00 AM',
-    phone: '9876543210',
-  },
-  {
-    id: '3',
-    name: 'Sashi Kamal',
-    company: 'Tech Solutions Ltd.',
-    email: 'amit.k@techsolutions.com',
-    date: '07-05-2026',
-    time: '11:30 AM',
-    note:
-      'Call to discuss enterprise pricing and finalize quotation #1042',
-    type: 'Call',
-    status: 'Today',
-    action: 'Call Now',
-    phone: '9876543210',
-  },
-  {
-    id: '4',
-    name: 'Amit Kumar',
-    company: 'Tech Solutions Ltd.',
-    email: 'amit.k@techsolutions.com',
-    date: '08-05-2026',
-    time: '11:30 AM',
-    note:
-      'Call to discuss enterprise pricing and finalize quotation #1042',
-    type: 'Call',
-    status: 'Pending',
-    action: 'Call Now',
-    phone: '9876543210',
-  },
-  {
-    id: '5',
-    name: 'Rahul Vish',
-    company: 'Tech Solutions Ltd.',
-    email: 'amit.k@techsolutions.com',
-    date: '08-05-2026',
-    time: '11:30 AM',
-    note:
-      'Call to discuss enterprise pricing and finalize quotation #1042',
-    type: 'Call',
-    status: 'Pending',
-    action: 'Call Now',
-    phone: '9876543210',
-  },
-  {
-    id: '6',
-    name: 'Amit Kumar',
-    company: 'Tech Solutions Ltd.',
-    email: 'amit.k@techsolutions.com',
-    date: '08-05-2026',
-    time: '11:30 AM',
-    note:
-      'Call to discuss enterprise pricing and finalize quotation #1042',
-    type: 'Call',
-    status: 'Pending',
-    action: 'Call Now',
-    phone: '9876543210',
-  },
-  {
-    id: '7',
-    name: 'Amit Kumar',
-    company: 'Tech Solutions Ltd.',
-    email: 'amit.k@techsolutions.com',
-    date: '10-05-2026',
-    time: '11:30 AM',
-    note: 'Subscription renewal is due. Send renewal reminder to customer.',
-    type: 'Renewal',
-    status: 'Pending',
-    action: 'Reminder',
-  }
-];
+// const FOLLOW_UP_DATA: FollowUpItem[] = [
+//   {
+//     id: '1',
+//     name: 'Priya Sharma',
+//     company: 'Design Studio In.',
+//     email: 'priya@designstudio.in',
+//     date: '06-05-2026',
+//     time: '11:30 AM',
+//     note:
+//       'Call to discuss enterprise pricing and finalize quotation #1042',
+//     type: 'Call',
+//     status: 'Overdue',
+//     action: 'Call Now',
+//     phone: '9876543210',
+//   },
+//   {
+//     id: '2',
+//     name: 'Sashi Kamal',
+//     company: 'Tech Solutions Ltd.',
+//     email: 'amit.k@techsolutions.com',
+//     date: '05-05-2026',
+//     time: '11:30 AM',
+//     note:
+//       'Product demo meeting via Google Meet to showcase the new CRM features.',
+//     type: 'Call',
+//     status: 'Today',
+//     action: 'Call Now',
+//     phone: '9876543210',
+//   },
+//   {
+//     id: '3',
+//     name: 'Sashi Kamal',
+//     company: 'Tech Solutions Ltd.',
+//     email: 'amit.k@techsolutions.com',
+//     date: '07-05-2026',
+//     time: '11:30 AM',
+//     note:
+//       'Call to discuss enterprise pricing and finalize quotation #1042',
+//     type: 'Call',
+//     status: 'Today',
+//     action: 'Call Now',
+//     phone: '9876543210',
+//   },
+//   {
+//     id: '4',
+//     name: 'Amit Kumar',
+//     company: 'Tech Solutions Ltd.',
+//     email: 'amit.k@techsolutions.com',
+//     date: '08-05-2026',
+//     time: '11:30 AM',
+//     note:
+//       'Call to discuss enterprise pricing and finalize quotation #1042',
+//     type: 'Call',
+//     status: 'Pending',
+//     action: 'Call Now',
+//     phone: '9876543210',
+//   },
+//   {
+//     id: '5',
+//     name: 'Rahul Vish',
+//     company: 'Tech Solutions Ltd.',
+//     email: 'amit.k@techsolutions.com',
+//     date: '08-05-2026',
+//     time: '11:30 AM',
+//     note:
+//       'Call to discuss enterprise pricing and finalize quotation #1042',
+//     type: 'Call',
+//     status: 'Pending',
+//     action: 'Call Now',
+//     phone: '9876543210',
+//   },
+//   {
+//     id: '6',
+//     name: 'Amit Kumar',
+//     company: 'Tech Solutions Ltd.',
+//     email: 'amit.k@techsolutions.com',
+//     date: '08-05-2026',
+//     time: '11:30 AM',
+//     note:
+//       'Call to discuss enterprise pricing and finalize quotation #1042',
+//     type: 'Call',
+//     status: 'Pending',
+//     action: 'Call Now',
+//     phone: '9876543210',
+//   },
+//   {
+//     id: '7',
+//     name: 'Amit Kumar',
+//     company: 'Tech Solutions Ltd.',
+//     email: 'amit.k@techsolutions.com',
+//     date: '10-05-2026',
+//     time: '11:30 AM',
+//     note: 'Subscription renewal is due. Send renewal reminder to customer.',
+//     type: 'Call',
+//     status: 'Pending',
+//     action: 'Call Now',
+//     phone: '9876543210',
+//   },
+// ];
 
-const FILTERS: FilterType[] = ['All', 'Calls', 'Meetings','Renewals'];
+const FILTERS: FilterType[] = ['All', 'Overdue', 'Today', 'Upcoming'];
 
 export default function FollowUpView() {
-  const [activeFilter, setActiveFilter] =
-    useState<FilterType>('All');
-
+  const [activeFilter, setActiveFilter] = useState<FilterType>('All');
   const [searchText, setSearchText] = useState('');
 
-  const filteredData = useMemo(() => {
-    const search = searchText.trim().toLowerCase();
+  const [followUps, setFollowUps] = useState<FollowUpItem[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
-    return FOLLOW_UP_DATA.filter(item => {
-      const matchesFilter =
-        activeFilter === 'All' ||
-        (activeFilter === 'Calls' && item.type === 'Call') ||
-        (activeFilter === 'Meetings' && item.type === 'Meeting') ||
-        (activeFilter === 'Renewals' && item.type === 'Renewal');
+  const [loadingMore, setLoadingMore] = useState(false);
 
-      const matchesSearch =
-        !search ||
-        item.name.toLowerCase().includes(search) ||
-        item.company.toLowerCase().includes(search) ||
-        item.email.toLowerCase().includes(search);
 
-      return matchesFilter && matchesSearch;
-    });
-  }, [activeFilter, searchText]);
+  const [hasMore, setHasMore] = useState(true);
 
-  const getStatusStyle = (status: FollowUpStatus) => {
-    switch (status) {
-      case 'Overdue':
-        return {
-          badge: styles.overdueBadge,
-          text: styles.overdueText,
-        };
+  const currentPageRef = useRef(1);
+  const requestedPageRef = useRef(1);
+  const loadingMoreRef = useRef(false);
+  const hasMoreRef = useRef(true);
+  const requestIdRef = useRef(0);
 
-      case 'Today':
-        return {
-          badge: styles.todayBadge,
-          text: styles.todayText,
-        };
+  const mapFollowUp = (item: any): FollowUpItem => {
+    const dateValue = parseFollowUpDate(item.follow_up_date);
+  
+    return {
+      id: String(item.id),
+      name: item.name || '-',
+      company: item.company_name || '-',
+      email: item.email || '-',
+      phone: item.mobile || '',
+      date: dateValue || new Date(0),
+      time: dateValue
+        ? dateValue.toLocaleTimeString('en-IN', {
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: true,
+          })
+        : '-',
+      note: item.follow_up_note || '-',
+      type: 'Call',
+      status: item.lead_status || 'Pending',
+      action: 'Call Now',
+      assign_to: item.assigned_to || '-',
+    };
+  };
 
-      default:
-        return {
-          badge: styles.pendingBadge,
-          text: styles.pendingText,
-        };
+  // useEffect(() => {
+  //   fetchFollowUps(1);
+  // }, [activeFilter, searchText]);
+
+  const handleLoadMore = () => {
+    if (
+      !loading &&
+      !refreshing &&
+      !loadingMoreRef.current
+    ) {
+      fetchFollowUps(currentPageRef.current + 1);
     }
   };
+
+  const handleRefresh = () => {
+    fetchFollowUps(1, true);
+  };
+
+  const fetchFollowUps = async (
+    page = 1,
+    isRefresh = false,
+  ) => {
+    if (page > 1) {
+      if (
+        loadingMoreRef.current ||
+        !hasMoreRef.current ||
+        page <= requestedPageRef.current
+      ) {
+        return;
+      }
+
+      loadingMoreRef.current = true;
+      setLoadingMore(true);
+      requestedPageRef.current = page;
+    } else {
+      requestIdRef.current += 1;
+
+      currentPageRef.current = 1;
+      requestedPageRef.current = 1;
+
+      hasMoreRef.current = true;
+      setHasMore(true);
+
+      if (isRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
+    }
+
+    const requestId = requestIdRef.current;
+
+    try {
+      const response = await followupApi.getFollowups({
+        filter: activeFilter.toLowerCase(),
+        page,
+        search: searchText.trim(),
+      });
+
+      // Ignore outdated requests
+      if (requestId !== requestIdRef.current) {
+        return;
+      }
+
+      const responseData = response?.data;
+
+      const records = responseData?.followups || [];
+      if (page > 1 && records.length === 0) {
+        hasMoreRef.current = false;
+        setHasMore(false);
+        return;
+      }
+      
+      // const pagination = responseData?.pagination;
+
+      const mappedRecords = records.map(mapFollowUp);
+
+      if (page === 1) {
+        setFollowUps(mappedRecords);
+      } else {
+        setFollowUps(prev => {
+          const existingIds = new Set(prev.map(item => item.id));
+
+          const newRecords = mappedRecords.filter(
+            item => !existingIds.has(item.id),
+          );
+
+          return [...prev, ...newRecords];
+        });
+      }
+
+      currentPageRef.current = page;
+      hasMoreRef.current = true;
+      setHasMore(true);
+
+      // const currentPage = Number(pagination?.current_page ?? page);
+// const lastPage = Number(pagination?.last_page ?? 1);
+
+// currentPageRef.current = currentPage;
+
+// const moreAvailable = pagination && currentPage < lastPage;
+
+// hasMoreRef.current = moreAvailable;
+// console.log('moreAvailable', moreAvailable);
+// console.log('currentPage', currentPage);
+// console.log('lastPage', lastPage);
+
+// setHasMore(moreAvailable);
+    } catch (error: any) {
+      if (requestId === requestIdRef.current) {
+        console.log(
+          'Fetch follow-ups error:',
+          error?.response?.data || error,
+        );
+
+        Alert.alert(
+          'Error',
+          error?.response?.data?.message ||
+          'Unable to fetch follow-ups.',
+        );
+
+        // Allow retrying a failed page
+        if (page > 1) {
+          requestedPageRef.current = currentPageRef.current;
+        }
+      }
+    } finally {
+      if (requestId === requestIdRef.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
+
+      if (page > 1) {
+        loadingMoreRef.current = false;
+        setLoadingMore(false);
+      }
+    }
+  };
+
+  useEffect(() => {
+    fetchFollowUps();
+  }, [activeFilter, searchText]);
+
+  const filteredData = followUps;
 
   const handleCallNow = async (phoneNumber?: string) => {
     if (!phoneNumber) {
       Alert.alert('Error', 'Phone number is not available.');
       return;
     }
-  
+
     const phoneUrl = `tel:${phoneNumber}`;
-  
+
     try {
       await Linking.openURL(phoneUrl);
     } catch (error) {
       console.log('Call error:', error);
-  
+
       Alert.alert(
         'Error',
         'Unable to open phone dialer. Please test this on a physical device.',
@@ -208,11 +350,47 @@ export default function FollowUpView() {
     }
   };
 
-  const renderItem = ({ item }: { item: FollowUpItem }) => {
-    const statusStyle = getStatusStyle(item.status);
+  const parseFollowUpDate = (value?: string | null): Date | null => {
+    if (!value) return null;
+  
+    const match = value.match(
+      /^(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\s+(\d{1,2}):(\d{2})\s+(AM|PM)$/i,
+    );
+  
+    if (!match) return null;
+  
+    const [, day, month, year, hour, minute, period] = match;
+  
+    const months: Record<string, number> = {
+      Jan: 0, Feb: 1, Mar: 2, Apr: 3,
+      May: 4, Jun: 5, Jul: 6, Aug: 7,
+      Sep: 8, Oct: 9, Nov: 10, Dec: 11,
+    };
+  
+    const monthIndex = months[month.charAt(0).toUpperCase() + month.slice(1).toLowerCase()];
+  
+    if (monthIndex === undefined) return null;
+  
+    let hours = Number(hour);
+  
+    if (period.toUpperCase() === 'PM' && hours !== 12) {
+      hours += 12;
+    } else if (period.toUpperCase() === 'AM' && hours === 12) {
+      hours = 0;
+    }
+  
+    return new Date(
+      Number(year),
+      monthIndex,
+      Number(day),
+      hours,
+      Number(minute),
+    );
+  };
 
+  const renderItem = ({ item }: { item: FollowUpItem }) => {
     return (
-      <View style={styles.followUpCard}>
+      <Pressable style={styles.followUpCard} onPress={() => navigate('FollowupDetail', { id: item.id })}>
         {/* Name + Status */}
         <View style={styles.nameRow}>
           <View style={styles.nameContainer}>
@@ -220,10 +398,13 @@ export default function FollowUpView() {
             <Text style={styles.company}>{item.company}</Text>
           </View>
 
-          <View style={statusStyle.badge}>
-            <Text style={statusStyle.text}>
-              {item.status}
-            </Text>
+          <View
+            style={[
+              styles.statusBadge,
+              { backgroundColor: getLeadStatusColor(item.status) },
+            ]}
+          >
+            <Text style={styles.statusBadgeText}>{item.status}</Text>
           </View>
         </View>
 
@@ -254,10 +435,26 @@ export default function FollowUpView() {
 
           <Text style={styles.detailText}>
             <Text style={styles.dateText}>
-              {item.date}
+            {item.date ? item.date.toLocaleDateString('en-GB') : '-'}
             </Text>
             {'  •  '}
             {item.time}
+          </Text>
+        </View>
+
+        <View style={styles.detailRow}>
+          <Icon
+            family="Ionicons"
+            name="person-outline"
+            size={15}
+            color="#6E747D"
+          />
+
+          <Text style={styles.detailText}>
+            <Text style={styles.dateText}>
+              Assign:
+            </Text>
+            {' ' + item.assign_to}
           </Text>
         </View>
 
@@ -272,7 +469,7 @@ export default function FollowUpView() {
         </View>
 
         {/* Reminder */}
-        {item.reminder && (
+        {/* {item.reminder && (
           <View style={styles.reminderBox}>
             <Icon
               family="Feather"
@@ -285,98 +482,98 @@ export default function FollowUpView() {
               {item.reminder}
             </Text>
           </View>
-        )}
+        )} */}
 
         {/* Actions */}
         {/* Actions */}
-<View style={styles.actionRow}>
-  {item.type === 'Renewal' ? (
-    <Pressable
-      style={({ pressed }) => [
-        styles.primaryButton,
-        {
-          opacity: pressed ? 0.8 : 1,
-          flex: 1,
-        },
-      ]}
-      onPress={() => {
-        // TODO: Send renewal reminder
-        Alert.alert(
-          'Reminder',
-          `Renewal reminder sent to ${item.name}`,
-        );
-      }}
-    >
-      <Icon
-        family="Feather"
-        name="bell"
-        size={16}
-        color={COLORS.WHITE}
-      />
+        <View style={styles.actionRow}>
+          {item.type === 'Call' ? (
+            <Pressable
+              style={({ pressed }) => [
+                styles.primaryButton,
+                {
+                  opacity: pressed ? 0.8 : 1,
+                  flex: 1,
+                },
+              ]}
+              onPress={() => {
+                // TODO: Send renewal reminder
+                Alert.alert(
+                  'Reminder',
+                  `Renewal reminder sent to ${item.name}`,
+                );
+              }}
+            >
+              <Icon
+                family="Feather"
+                name="bell"
+                size={16}
+                color={COLORS.WHITE}
+              />
 
-      <Text style={styles.primaryButtonText}>
-        Reminder
-      </Text>
-    </Pressable>
-  ) : (
-    <>
-      <Pressable
-        style={({ pressed }) => [
-          styles.secondaryButton,
-          {
-            opacity: pressed ? 0.8 : 1,
-          },
-        ]}
-        onPress={() => {
-          // TODO: Reschedule follow-up
-        }}
-      >
-        <Icon
-          family="Feather"
-          name="calendar"
-          size={16}
-          color="#1E1E1E"
-        />
+              <Text style={styles.primaryButtonText}>
+                Reminder
+              </Text>
+            </Pressable>
+          ) : (
+            <>
+              <Pressable
+                style={({ pressed }) => [
+                  styles.secondaryButton,
+                  {
+                    opacity: pressed ? 0.8 : 1,
+                  },
+                ]}
+                onPress={() => {
+                  // TODO: Reschedule follow-up
+                }}
+              >
+                <Icon
+                  family="Feather"
+                  name="calendar"
+                  size={16}
+                  color="#1E1E1E"
+                />
 
-        <Text style={styles.secondaryButtonText}>
-          Reschedule
-        </Text>
+                <Text style={styles.secondaryButtonText}>
+                  Reschedule
+                </Text>
+              </Pressable>
+
+              <Pressable
+                style={({ pressed }) => [
+                  styles.primaryButton,
+                  {
+                    opacity: pressed ? 0.8 : 1,
+                  },
+                ]}
+                onPress={() => {
+                  if (item.action === 'Call Now') {
+                    // TODO: Join meeting
+                  } else {
+                    handleCallNow(item.phone);
+                  }
+                }}
+              >
+                <Icon
+                  family="Feather"
+                  name={
+                    item.action === 'Call Now'
+                      ? 'external-link'
+                      : 'phone'
+                  }
+                  size={16}
+                  color={COLORS.WHITE}
+                />
+
+                <Text style={styles.primaryButtonText}>
+                  {item.action}
+                </Text>
+              </Pressable>
+            </>
+          )}
+        </View>
       </Pressable>
-
-      <Pressable
-        style={({ pressed }) => [
-          styles.primaryButton,
-          {
-            opacity: pressed ? 0.8 : 1,
-          },
-        ]}
-        onPress={() => {
-          if (item.action === 'Join Meet') {
-            // TODO: Join meeting
-          } else {
-            handleCallNow(item.phone);
-          }
-        }}
-      >
-        <Icon
-          family="Feather"
-          name={
-            item.action === 'Join Meet'
-              ? 'external-link'
-              : 'phone'
-          }
-          size={16}
-          color={COLORS.WHITE}
-        />
-
-        <Text style={styles.primaryButtonText}>
-          {item.action}
-        </Text>
-      </Pressable>
-    </>
-  )}
-</View>
-      </View>
     );
   };
 
@@ -391,84 +588,114 @@ export default function FollowUpView() {
         translucent={false}
       />
       {/* Header */}
-      <Header title="Follow up" />
+      <Header title="Follow up" showNotificationAndChat />
 
       <View style={styles.headerShadow} />
       <View style={styles.content}>
-      {/* Search + Filter */}
-      <View style={styles.topSection}>
-        <View style={styles.searchRow}>
-          <View style={styles.searchContainer}>
-            <Icon
-              family="Feather"
-              name="search"
-              size={20}
-              color="#777E87"
-            />
+        {/* Search + Filter */}
+        <View style={styles.topSection}>
+          <View style={styles.searchRow}>
+            <View style={styles.searchContainer}>
+              <Icon
+                family="Feather"
+                name="search"
+                size={20}
+                color="#777E87"
+              />
 
-            <TextInput
-              value={searchText}
-              onChangeText={setSearchText}
-              placeholder="Quick Search..."
-              placeholderTextColor="#9AA9BF"
-              style={styles.searchInput}
-            />
+              <TextInput
+                value={searchText}
+                onChangeText={setSearchText}
+                placeholder="Quick Search..."
+                placeholderTextColor="#9AA9BF"
+                style={styles.searchInput}
+              />
+            </View>
+
+            <Pressable
+              style={styles.filterButton}
+              onPress={() => {
+                // TODO: open advanced filters
+              }}
+            >
+              <FilterIcon width={20} height={20} />
+            </Pressable>
           </View>
 
-          <Pressable
-            style={styles.filterButton}
-            onPress={() => {
-              // TODO: open advanced filters
-            }}
-          >
-            <FilterIcon width={20} height={20} />
-          </Pressable>
-        </View>
+          {/* Tabs */}
+          <View style={styles.filterTabs}>
+            {FILTERS.map(filter => {
+              const active = activeFilter === filter;
 
-        {/* Tabs */}
-        <View style={styles.filterTabs}>
-          {FILTERS.map(filter => {
-            const active = activeFilter === filter;
-
-            return (
-              <Pressable
-                key={filter}
-                style={[
-                  styles.filterTab,
-                  active && styles.activeFilterTab,
-                ]}
-                onPress={() => setActiveFilter(filter)}
-              >
-                <Text
+              return (
+                <Pressable
+                  key={filter}
                   style={[
-                    styles.filterTabText,
-                    active && styles.activeFilterTabText,
+                    styles.filterTab,
+                    active && styles.activeFilterTab,
                   ]}
+                  onPress={() => setActiveFilter(filter)}
                 >
-                  {filter}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      </View>
-
-      {/* Follow Up List */}
-      <FlatList
-        data={filteredData}
-        keyExtractor={item => item.id}
-        renderItem={renderItem}
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.listContent}
-        keyboardShouldPersistTaps="handled"
-        ListEmptyComponent={
-          <View style={styles.emptyContainer}>
-            <Text style={styles.emptyText}>
-              No follow-ups found
-            </Text>
+                  <Text
+                    style={[
+                      styles.filterTabText,
+                      active && styles.activeFilterTabText,
+                    ]}
+                  >
+                    {filter}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
-        }
-      />
+        </View>
+
+        {/* Follow Up List */}
+        <FlatList
+          data={followUps}
+          keyExtractor={item => item.id}
+          renderItem={renderItem}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.listContent}
+          keyboardShouldPersistTaps="handled"
+          onEndReached={handleLoadMore}
+          onEndReachedThreshold={0.3}
+
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={handleRefresh}
+            />
+          }
+
+          ListFooterComponent={
+            loadingMore ? (
+              <View style={{ paddingVertical: 20 }}>
+                <ActivityIndicator
+                  size="small"
+                  color={COLORS.PRIMARY}
+                />
+              </View>
+            ) : null
+          }
+
+          ListEmptyComponent={
+            loading ? (
+              <View style={styles.emptyContainer}>
+                <ActivityIndicator
+                  size="large"
+                  color={COLORS.PRIMARY}
+                />
+              </View>
+            ) : (
+              <View style={styles.emptyContainer}>
+                <Text style={styles.emptyText}>
+                  No follow-ups found
+                </Text>
+              </View>
+            )
+          }
+        />
       </View>
     </SafeAreaView>
   );

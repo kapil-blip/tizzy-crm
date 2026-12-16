@@ -64,6 +64,7 @@ export default function LoginView() {
       const response = await authApi.login({
         email: email.trim(),
         password,
+        source: 'app',
       });
 
       if (!response.success || !response.data) {
@@ -77,7 +78,7 @@ export default function LoginView() {
         return;
       }
 
-      const { token, user } = response.data;
+      const { token, user, permissions, chat_realtime } = response.data;
 
       if (user.status && user.status !== 'active') {
         dispatch(
@@ -97,11 +98,21 @@ export default function LoginView() {
         setLogin({
           token,
           user,
+          permissions: permissions ?? [],
         }),
       );
 
       if (user.id != null) {
         await userStorage.saveUserId(user.id);
+      }
+
+      try {
+        const { initChatPusher } = await import(
+          '../../../services/chat/pusherClient'
+        );
+        await initChatPusher(chat_realtime);
+      } catch (error) {
+        console.log('Chat pusher init failed:', error);
       }
 
       dispatch(

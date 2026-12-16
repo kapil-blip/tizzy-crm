@@ -29,6 +29,52 @@ const styles = StyleSheet.create({
   // SEARCH
   // --------------------------------------------------
 
+  topTabs: {
+    flexDirection: 'row',
+    backgroundColor: '#E5F0FC',
+    borderRadius: 999,
+    padding: 4,
+    marginTop: 16,
+    marginBottom: 4,
+  },
+
+  topTab: {
+    flex: 1,
+    height: 40,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  topTabActive: {
+    backgroundColor: COLORS.PRIMARY,
+  },
+
+  topTabText: {
+    color: COLORS.PRIMARY,
+    fontFamily: 'BalooBhai2-SemiBold',
+    fontSize: 15,
+    lineHeight: 20,
+  },
+
+  topTabTextActive: {
+    color: COLORS.WHITE,
+  },
+
+  dealsPlaceholder: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+  },
+
+  dealsPlaceholderText: {
+    color: COLORS.GREY_800,
+    fontFamily: 'BalooBhai2-SemiBold',
+    fontSize: 18,
+    lineHeight: 24,
+  },
+
   searchRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -275,29 +321,9 @@ const styles = StyleSheet.create({
 
   statusText: {
     fontSize: 12,
-    color: '#02BC9C',
-    fontFamily: 'BalooBhai2-Regular',
-    fontWeight: '400',
-  },
-
-  statusNew: {
-    backgroundColor: '#E3F8F4',
-  },
-
-//   statusNew: {
-//     backgroundColor: '#E3F8F4',
-//   },
-
-  statusNotInterested: {
-    backgroundColor: '#FFE8EE',
-  },
-
-  statusInProcess: {
-    backgroundColor: '#F0EDFF',
-  },
-
-  statusDealDone: {
-    backgroundColor: '#E8F1FA',
+    color: '#FFFFFF',
+    fontFamily: 'BalooBhai2-Medium',
+    fontWeight: '500',
   },
 
   cardDivider: {
@@ -669,6 +695,339 @@ addLeadCard: {
     fontSize: 16,
     lineHeight: 22,
   },
+
+  // --------------------------------------------------
+  // MATCH COLUMNS
+  // --------------------------------------------------
+
+  matchScrollContent: {
+    padding: 16,
+    paddingBottom: 30,
+  },
+
+  // matchSteps: {
+  //   flexDirection: 'row',
+  //   justifyContent: 'center',
+  //   alignItems: 'center',
+  //   marginVertical: 18,
+  // },
+
+  matchStepActive: {
+    color: COLORS.PRIMARY,
+    fontFamily: 'BalooBhai2-SemiBold',
+    fontSize: 14,
+  },
+
+  matchStepInactive: {
+    color: '#A5AAB2',
+    fontFamily: 'BalooBhai2-Regular',
+    fontSize: 14,
+  },
+
+  matchStepSeparator: {
+    marginHorizontal: 12,
+    color: '#A5AAB2',
+    fontFamily: 'BalooBhai2-Regular',
+  },
+
+  matchStepSeparatorActive: {
+    color: COLORS.PRIMARY,
+  },
+
+  matchCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#E6E8EB',
+  },
+
+  matchFileName: {
+    fontSize: 17,
+    lineHeight: 24,
+    fontFamily: 'BalooBhai2-SemiBold',
+    color: '#202938',
+    textAlign: 'center',
+  },
+
+  matchDescription: {
+    fontSize: 13,
+    lineHeight: 20,
+    fontFamily: 'BalooBhai2-Regular',
+    color: '#9299A3',
+    textAlign: 'center',
+    marginTop: 6,
+    marginBottom: 24,
+  },
+
+  matchFieldsRow: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+
+  matchField: {
+    flex: 1,
+    minWidth: 0,
+    marginBottom: 18,
+  },
+
+  matchFieldLabel: {
+    color: '#424754',
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: 'BalooBhai2-Medium',
+    marginBottom: 6,
+  },
+
+  matchInput: {
+  height: 40,
+  borderWidth: 1,
+  borderColor: '#E1E5EA',
+  borderRadius: 10,
+  paddingHorizontal: 12,
+  flexDirection: 'row',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  backgroundColor: '#FFFFFF',
+},
+
+  matchInputText: {
+    color: '#4C4C5C',
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: 'BalooBhai2-Regular',
+    flex: 1,
+  },
+
+  matchSectionTitle: {
+    color: COLORS.PRIMARY,
+    fontSize: 15,
+    lineHeight: 22,
+    fontFamily: 'BalooBhai2-SemiBold',
+    marginBottom: 14,
+    marginTop: 2,
+  },
+
+  matchOptionalFields: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+  },
+
+  matchOptionalField: {
+    width: '48%',
+  },
+
+  matchPreviewTitle: {
+    color: '#303846',
+    fontSize: 15,
+    lineHeight: 22,
+    fontFamily: 'BalooBhai2-SemiBold',
+    marginTop: 12,
+    marginBottom: 12,
+  },
+
+  matchTableHeader: {
+    flexDirection: 'row',
+    backgroundColor: '#EAF3FC',
+    borderBottomWidth: 1,
+    borderBottomColor: '#DCE8F4',
+  },
+
+  matchTableHeaderText: {
+    width: 145,
+    padding: 12,
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: 'BalooBhai2-SemiBold',
+    color: '#303846',
+  },
+
+  matchTableRow: {
+    flexDirection: 'row',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E8EBEF',
+  },
+
+  matchTableCell: {
+    width: 145,
+    padding: 12,
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: 'BalooBhai2-Regular',
+    color: '#555D68',
+  },
+
+  matchActions: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 24,
+    gap: 12,
+  },
+
+  matchDifferentFileButton: {
+    flex: 1,
+    height: 44,
+    borderWidth: 1,
+    borderColor: '#D7DCE2',
+    borderRadius: 25,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  matchImportButton: {
+    flex: 1,
+    height: 44,
+    borderRadius: 25,
+    backgroundColor: COLORS.PRIMARY,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  matchActionText: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: 'BalooBhai2-SemiBold',
+    color: '#303846',
+  },
+
+  matchImportText: {
+    color: '#FFFFFF',
+  },
+
+  matchModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    justifyContent: 'center',
+    padding: 25,
+  },
+
+  matchModalContainer: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    maxHeight: '70%',
+    padding: 12,
+  },
+
+  matchModalTitle: {
+    fontSize: 17,
+    lineHeight: 24,
+    fontFamily: 'BalooBhai2-SemiBold',
+    color: '#303846',
+    padding: 12,
+  },
+
+  matchModalOption: {
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F0F1F3',
+  },
+
+  matchModalOptionText: {
+    color: '#424754',
+    fontSize: 14,
+    lineHeight: 21,
+    fontFamily: 'BalooBhai2-Regular',
+  },
+  // --------------------------------------------------
+// MATCH COLUMNS - PROGRESS STEPS
+// --------------------------------------------------
+
+matchSteps: {
+  backgroundColor: '#FFFFFF',
+  borderRadius: 10,
+  paddingHorizontal: 16,
+  paddingVertical: 10,
+  marginBottom: 14,
+},
+
+matchProgressTrack: {
+  flexDirection: 'row',
+  alignItems: 'center',
+},
+
+matchStepCircle: {
+  width: 24,
+  height: 24,
+  borderRadius: 12,
+  alignItems: 'center',
+  justifyContent: 'center',
+},
+
+matchStepCompleted: {
+  backgroundColor: '#02BC9C',
+},
+
+matchStepCurrent: {
+  backgroundColor: COLORS.PRIMARY,
+  borderWidth: 3,
+  borderColor: '#DCEBFA',
+},
+
+matchStepUpcoming: {
+  backgroundColor: '#FFFFFF',
+  borderWidth: 1,
+  borderColor: '#D7DDE5',
+},
+
+matchStepNumberActive: {
+  color: '#FFFFFF',
+  fontSize: 11,
+  fontFamily: 'BalooBhai2-SemiBold',
+},
+
+matchStepNumber: {
+  color: '#9AA4B2',
+  fontSize: 11,
+  fontFamily: 'BalooBhai2-Medium',
+},
+
+matchProgressLine: {
+  flex: 1,
+  height: 2,
+  backgroundColor: '#E3E8EF',
+  marginHorizontal: 4,
+  borderRadius: 2,
+},
+
+matchProgressLineActive: {
+  backgroundColor: '#02BC9C',
+},
+
+matchStepLabels: {
+  flexDirection: 'row',
+  justifyContent: 'space-between',
+  marginTop: 4,
+},
+
+matchStepLabelCompleted: {
+  width: 32,
+  textAlign: 'center',
+  color: '#02BC9C',
+  fontSize: 10,
+  fontFamily: 'BalooBhai2-SemiBold',
+  transform: [{ translateX: 0 }],
+},
+
+matchStepLabelActive: {
+  width: 32,
+  textAlign: 'center',
+  color: COLORS.PRIMARY,
+  fontSize: 10,
+  fontFamily: 'BalooBhai2-SemiBold',
+  transform: [{ translateX: 0 }],
+},
+
+matchStepLabelInactive: {
+  width: 32,
+  textAlign: 'center',
+  color: '#9AA4B2',
+  fontSize: 10,
+  fontFamily: 'BalooBhai2-Medium',
+  transform: [{ translateX: 0 }],
+},
+
 });
 
 export default styles;

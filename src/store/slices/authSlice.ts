@@ -4,11 +4,31 @@ import type { CrmUser } from '../../services/apiservices/authApi';
 interface AuthState {
   token: string | null;
   user: CrmUser | null;
+  permissions: ModulePermission[];
+  isLoggedIn: boolean;
 }
 
 const initialState: AuthState = {
   token: null,
   user: null,
+  permissions: [],
+  isLoggedIn: false,
+};
+
+export type ModulePermission = {
+  module_id: number;
+  module_key: string;
+  module_name: string;
+  group_name: string;
+  role: string;
+  can_view: boolean;
+  can_add: boolean;
+  can_edit: boolean;
+  can_delete: boolean;
+  is_visible_view: boolean;
+  is_visible_add: boolean;
+  is_visible_edit: boolean;
+  is_visible_delete: boolean;
 };
 
 const authSlice = createSlice({
@@ -17,10 +37,12 @@ const authSlice = createSlice({
   reducers: {
     setLogin: (
       state,
-      action: PayloadAction<{ token: string; user: CrmUser }>,
+      action: PayloadAction<{ token: string; user: CrmUser; permissions: ModulePermission[] }>,
     ) => {
       state.token = action.payload.token;
       state.user = action.payload.user;
+      state.permissions = action.payload.permissions ?? [];
+      state.isLoggedIn = true;
     },
     updateUser: (state, action: PayloadAction<Partial<CrmUser>>) => {
       if (state.user) {
@@ -30,6 +52,8 @@ const authSlice = createSlice({
     logout: state => {
       state.token = null;
       state.user = null;
+      state.permissions = [];
+      state.isLoggedIn = false;
     },
   },
 });

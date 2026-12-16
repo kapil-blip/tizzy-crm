@@ -215,55 +215,19 @@ const styles = StyleSheet.create({
   // STATUS
   // ---------------------------------------
 
-  overdueBadge: {
-    minWidth: 55,
-    height: 20,
-    paddingHorizontal: 7,
-    borderRadius: 3,
-    backgroundColor: '#FFF0F3',
+  statusBadge: {
+    minHeight: 20,
+    paddingHorizontal: 9,
+    borderRadius: 4,
     alignItems: 'center',
     justifyContent: 'center',
   },
 
-  overdueText: {
-    color: '#F05C7C',
-    fontFamily: 'BalooBhai2-Regular',
+  statusBadgeText: {
     fontSize: 12,
-    lineHeight: 12,
-  },
-
-  todayBadge: {
-    minWidth: 40,
-    height: 20,
-    paddingHorizontal: 7,
-    borderRadius: 3,
-    backgroundColor: '#E8FBF6',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  todayText: {
-    color: '#25BBA2',
-    fontFamily: 'BalooBhai2-Regular',
-    fontSize: 12,
-    lineHeight: 12,
-  },
-
-  pendingBadge: {
-    minWidth: 52,
-    height: 20,
-    paddingHorizontal: 7,
-    borderRadius: 3,
-    backgroundColor: '#FFF9E9',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  pendingText: {
-    color: '#E8B04A',
-    fontFamily: 'BalooBhai2-Regular',
-    fontSize: 12,
-    lineHeight: 12,
+    color: '#FFFFFF',
+    fontFamily: 'BalooBhai2-Medium',
+    fontWeight: '500',
   },
 
   // ---------------------------------------
@@ -372,7 +336,7 @@ const styles = StyleSheet.create({
   secondaryButton: {
     flex: 1,
     height: 42,
-    borderRadius: 10,
+    borderRadius: 24,
     backgroundColor: '#BCDAF9',
     flexDirection: 'row',
     alignItems: 'center',
@@ -391,7 +355,7 @@ const styles = StyleSheet.create({
   primaryButton: {
     flex: 1,
     height: 42,
-    borderRadius: 10,
+    borderRadius: 24,
     backgroundColor: COLORS.PRIMARY,
     flexDirection: 'row',
     alignItems: 'center',
