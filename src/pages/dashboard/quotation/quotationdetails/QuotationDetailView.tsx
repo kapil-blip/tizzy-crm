@@ -64,6 +64,26 @@ const extractDetails = (data: any): QuotationPreviewItem[] => {
   return [];
 };
 
+/** Latest version first (is_latest / version_no / id / created_at). */
+const sortLatestFirst = (items: QuotationPreviewItem[]) =>
+  [...items].sort((a, b) => {
+    const aLatest = a.is_latest_version === true ? 1 : 0;
+    const bLatest = b.is_latest_version === true ? 1 : 0;
+    if (aLatest !== bLatest) return bLatest - aLatest;
+
+    const aVersion = Number(a.version_no ?? 0);
+    const bVersion = Number(b.version_no ?? 0);
+    if (aVersion !== bVersion) return bVersion - aVersion;
+
+    const aId = Number(a.id ?? 0);
+    const bId = Number(b.id ?? 0);
+    if (aId !== bId) return bId - aId;
+
+    const aTime = Date.parse(a.created_at || '') || 0;
+    const bTime = Date.parse(b.created_at || '') || 0;
+    return bTime - aTime;
+  });
+
 const getLineItems = (item: QuotationPreviewItem) => {
   if (!item.plans?.length) return [];
   return item.plans.map(plan => {
@@ -153,8 +173,8 @@ const QuotationDetailView = () => {
             );
             return;
           }
-          const items = extractDetails(response.data);
-          setDetails(items.reverse());
+          const items = sortLatestFirst(extractDetails(response.data));
+          setDetails(items);
           setOpenId(
             items[0] ? String(items[0].id ?? items[0].quotation_no ?? 0) : null,
           );

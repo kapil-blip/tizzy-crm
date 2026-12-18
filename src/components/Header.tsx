@@ -36,6 +36,9 @@ type HeaderProps = {
   /** Shows notification + chat icons (Home-style) on the right. */
   showNotificationAndChat?: boolean;
 
+  /** Custom right-side actions (e.g. quotation % and deals icons). */
+  rightActions?: React.ReactNode;
+
   hideRightIcon?: boolean;
   hideLeftIcon?: boolean;
 
@@ -104,6 +107,7 @@ export default function Header({
 
   rightBadgeCount = 0,
   showNotificationAndChat = false,
+  rightActions,
 
   hideRightIcon = false,
   hideLeftIcon = false,
@@ -210,6 +214,10 @@ export default function Header({
             {title}
           </Text>
         )}
+
+        {rightActions ? (
+          <View style={styles.alertActions}>{rightActions}</View>
+        ) : null}
 
         {showNotificationAndChat ? (
           <View style={styles.alertActions}>

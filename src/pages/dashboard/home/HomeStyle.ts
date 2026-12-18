@@ -186,58 +186,154 @@ export default StyleSheet.create({
   ========================= */
 
   monthlyTargetCard: {
-    backgroundColor: '#0561B9',
+    width: '100%',
     borderRadius: 16,
-    paddingVertical: 18,
-    paddingHorizontal: 18,
+    paddingTop: 12,
+    paddingBottom: 12,
+    paddingHorizontal: 20,
     marginBottom: 21,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
     overflow: 'hidden',
+    gap: 2,
   },
 
-  monthlyTargetInfo: {
-    flex: 1,
-    paddingRight: 14,
+  monthlyTargetHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    columnGap: 6,
   },
 
   monthlyTargetTitle: {
     color: '#FFFFFF',
-    fontFamily: 'BalooBhai2-SemiBold',
-    fontSize: 18,
-    lineHeight: 24,
+    fontFamily: 'BalooBhai2-Medium',
+    fontSize: 15,
+    lineHeight: 18,
   },
 
   monthlyTargetPeriod: {
-    color: 'rgba(255,255,255,0.85)',
+    color: 'rgba(255,255,255,0.72)',
+    fontFamily: 'BalooBhai2-Regular',
+    fontSize: 14,
+    lineHeight: 18,
+  },
+
+  monthlyTargetBody: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+
+  monthlyTargetLeft: {
+    flex: 1,
+    minWidth: 0,
+    gap: 8,
+  },
+
+  monthlyTargetAchievedBlock: {
+    minWidth: 0,
+  },
+
+  monthlyTargetAchievedLabel: {
+    color: 'rgba(255,255,255,0.9)',
     fontFamily: 'BalooBhai2-Regular',
     fontSize: 13,
-    lineHeight: 18,
-    marginTop: 2,
+    lineHeight: 16,
   },
 
   monthlyTargetAmount: {
     color: '#FFFFFF',
     fontFamily: 'BalooBhai2-SemiBold',
-    fontSize: 26,
+    fontSize: 28,
     lineHeight: 32,
-    marginTop: 10,
+    marginTop: 0,
   },
 
-  monthlyTargetStatus: {
-    color: 'rgba(255,255,255,0.9)',
+  monthlyTargetPercentWrap: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'flex-end',
+    marginLeft: 4,
+  },
+
+  monthlyTargetPercent: {
+    color: 'rgba(160, 200, 235, 0.45)',
+    fontFamily: 'BalooBhai2-SemiBold',
+    fontSize: 128,
+    lineHeight: 128,
+    includeFontPadding: false,
+    textAlignVertical: 'bottom',
+  },
+
+  monthlyTargetPercentSymbol: {
+    color: 'rgba(160, 200, 235, 0.45)',
+    fontFamily: 'BalooBhai2-SemiBold',
+    fontSize: 36,
+    lineHeight: 28,
+    includeFontPadding: false,
+    textAlignVertical: 'bottom',
+    marginBottom: 24,
+    marginLeft: 2,
+  },
+
+  monthlyTargetMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'flex-start',
+  },
+
+  monthlyTargetMetaItem: {
+    flex: 0,
+    width: '48%',
+    paddingRight: 8,
+  },
+
+  monthlyTargetMetaLabel: {
+    color: 'rgba(255,255,255,0.8)',
     fontFamily: 'BalooBhai2-Regular',
     fontSize: 12,
-    lineHeight: 17,
-    marginTop: 6,
+    lineHeight: 14,
+  },
+
+  monthlyTargetMetaValue: {
+    color: '#FFFFFF',
+    fontFamily: 'BalooBhai2-SemiBold',
+    fontSize: 15,
+    lineHeight: 18,
+    marginTop: 2,
   },
 
   monthlyTargetProgressWrap: {
-    width: 72,
-    height: 72,
-    alignItems: 'center',
+    height: 10,
     justifyContent: 'center',
+    marginTop: 2,
+  },
+
+  monthlyTargetProgressTrack: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    height: 3,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.28)',
+  },
+
+  monthlyTargetProgressFill: {
+    position: 'absolute',
+    left: 0,
+    height: 4,
+    borderRadius: 999,
+    backgroundColor: '#FFFFFF',
+  },
+
+  monthlyTargetProgressDot: {
+    position: 'absolute',
+    top: 1,
+    width: 8,
+    height: 8,
+    marginLeft: -4,
+    borderRadius: 4,
+    backgroundColor: '#FFFFFF',
   },
 
   /* =========================

@@ -29,6 +29,18 @@ export default StyleSheet.create({
     paddingHorizontal: 15,
   },
 
+  filterButton: {
+    width: 40,
+    height: 40,
+    marginLeft: 9,
+    borderRadius: 25,
+    backgroundColor: COLORS.WHITE,
+    borderWidth: 1,
+    borderColor: '#E1E5EA',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
   searchInput: {
     flex: 1,
     marginLeft: 12,
@@ -61,49 +73,74 @@ export default StyleSheet.create({
   },
 
   topRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
     marginBottom: 10,
   },
 
   quoteNo: {
-    flex: 1,
     color: COLORS.GREY_900,
     fontFamily: 'BalooBhai2-SemiBold',
     fontSize: 15,
     lineHeight: 20,
-    paddingRight: 8,
+  },
+
+  orderNo: {
+    color: COLORS.GREY_500,
+    fontFamily: 'BalooBhai2-Regular',
+    fontSize: 11,
+    lineHeight: 15,
+    marginTop: 2,
+  },
+
+  statusRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 8,
   },
 
   statusBadge: {
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 4,
-    backgroundColor: '#CCFBF1',
   },
 
   statusText: {
-    color: '#0F766E',
-    fontFamily: 'BalooBhai2-Medium',
-    fontSize: 12,
-    lineHeight: 16,
+    fontFamily: 'BalooBhai2-SemiBold',
+    fontSize: 11,
+    lineHeight: 15,
   },
 
-  pendingBadge: {
-    backgroundColor: '#FEF3C7',
-  },
-
-  pendingText: {
-    color: '#B45309',
-  },
-
-  activeBadge: {
+  successBadge: {
     backgroundColor: '#DCFCE7',
   },
 
-  activeText: {
+  successText: {
     color: '#15803D',
+  },
+
+  warningBadge: {
+    backgroundColor: '#FEF3C7',
+  },
+
+  warningText: {
+    color: '#B45309',
+  },
+
+  dangerBadge: {
+    backgroundColor: '#FEE2E2',
+  },
+
+  dangerText: {
+    color: '#B91C1C',
+  },
+
+  neutralBadge: {
+    backgroundColor: '#E8EEF5',
+  },
+
+  neutralText: {
+    color: '#475569',
   },
 
   companyRow: {

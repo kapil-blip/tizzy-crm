@@ -2,34 +2,22 @@ import { StyleSheet } from 'react-native';
 import { COLORS } from '../themes/colors';
 
 export default StyleSheet.create({
-  overlay: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    backgroundColor: 'rgba(0, 0, 0, 0.45)',
+  handleIndicator: {
+    width: 40,
+    height: 4,
+    backgroundColor: '#E2E8F0',
   },
-  backdrop: {
-    flex: 1,
-  },
-  sheet: {
+  sheetBackground: {
     backgroundColor: '#F5F8FC',
     borderTopLeftRadius: 16,
     borderTopRightRadius: 16,
-    maxHeight: '90%',
-  },
-  handleIndicator: {
-    alignSelf: 'center',
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: '#E2E8F0',
-    marginTop: 8,
-    marginBottom: 4,
   },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 20,
+    paddingTop: 4,
     paddingBottom: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: '#EDF1F6',
@@ -45,12 +33,12 @@ export default StyleSheet.create({
     padding: 8,
     marginRight: -4,
   },
-  scroll: {
+  scrollContent: {
+    flexGrow: 1,
+  },
+  scrollBody: {
     paddingHorizontal: 20,
     paddingTop: 16,
-  },
-  scrollContent: {
-    paddingBottom: 8,
   },
   fieldLabel: {
     color: '#2C3139',

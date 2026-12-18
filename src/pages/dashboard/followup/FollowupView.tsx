@@ -18,7 +18,15 @@ import styles from './FollowupStyle';
 import { COLORS } from '../../../assets/themes/colors';
 import Header from '../../../components/Header';
 import FilterIcon from '../../../assets/images/option-filter.svg';
-import followupApi from '../../../services/apiservices/followupApi';
+import { toApiDate } from '../../../components/DatePicker';
+import FilterOptionsModal, {
+  type FilterOption,
+  type FilterValues,
+} from '../../../components/FilterOptionsModal';
+import followupApi, {
+  type FollowUpFilterOption,
+  type FollowUpFilters,
+} from '../../../services/apiservices/followupApi';
 import { navigate } from '../../../navigation/NavigationService';
 import { getLeadStatusColor } from '../../../utils/Utils';
 
@@ -37,6 +45,95 @@ type FollowUpItem = {
   action: 'Call Now';
   phone?: string;
   assign_to: string;
+};
+
+const DEFAULT_FOLLOWUP_FILTERS: FilterValues = {
+  dateType: '',
+  fromDate: '',
+  toDate: '',
+  status: '',
+  assignedTo: '',
+};
+
+const FALLBACK_STATUS_OPTIONS: FilterOption[] = [
+  { value: '', label: 'All' },
+  { value: 'contacted', label: 'Contacted' },
+  { value: 'lost', label: 'Lost' },
+  { value: 'negotiation', label: 'Negotiation' },
+  { value: 'new', label: 'New' },
+  { value: 'qualified', label: 'Qualified' },
+  { value: 'quote_send', label: 'Quote Send' },
+  { value: 'won', label: 'Won' },
+];
+
+const mapFilterOption = (item: FollowUpFilterOption): FilterOption | null => {
+  const value =
+    item.value != null && String(item.value).trim() !== ''
+      ? String(item.value).trim()
+      : item.name?.trim() ||
+        item.employee_name?.trim() ||
+        (item.id != null ? String(item.id) : '');
+  const label =
+    item.label?.trim() ||
+    item.name?.trim() ||
+    item.employee_name?.trim() ||
+    value;
+  if (!value && !label) return null;
+  return {
+    value: value === '' && label === 'All' ? '' : value || label,
+    label: label || value || 'All',
+  };
+};
+
+const mapFilterOptions = (
+  items?: FollowUpFilterOption[] | null,
+  fallback: FilterOption[] = [],
+  ensureAll = false,
+): FilterOption[] => {
+  const mapped = (items ?? [])
+    .map(mapFilterOption)
+    .filter((item): item is FilterOption => !!item);
+
+  if (!mapped.length) return fallback;
+
+  if (ensureAll && !mapped.some(item => item.value === '')) {
+    return [{ value: '', label: 'All' }, ...mapped];
+  }
+
+  return mapped;
+};
+
+const mapEmployeeOptions = (
+  filters?: FollowUpFilters | null,
+  employees?: FollowUpFilterOption[] | null,
+): FilterOption[] => {
+  const fromFilters = mapFilterOptions(filters?.employees, [], true);
+  if (fromFilters.length) return fromFilters;
+
+  const fromRoot = mapFilterOptions(employees, [], true);
+  if (fromRoot.length) return fromRoot;
+
+  const input = filters?.inputs?.find(
+    item =>
+      item.key === 'assigned_to' ||
+      item.key === 'employee' ||
+      item.key === 'employee_name',
+  );
+  return mapFilterOptions(input?.options, [{ value: '', label: 'All' }], true);
+};
+
+const mapStatusOptions = (filters?: FollowUpFilters | null): FilterOption[] => {
+  const fromStatuses = mapFilterOptions(
+    filters?.statuses,
+    FALLBACK_STATUS_OPTIONS,
+    true,
+  );
+  if (fromStatuses.length) return fromStatuses;
+
+  const input = filters?.inputs?.find(
+    item => item.key === 'status' || item.key === 'lead_status',
+  );
+  return mapFilterOptions(input?.options, FALLBACK_STATUS_OPTIONS, true);
 };
 
 // const FOLLOW_UP_DATA: FollowUpItem[] = [
@@ -144,6 +241,12 @@ const FILTERS: FilterType[] = ['All', 'Overdue', 'Today', 'Upcoming'];
 export default function FollowUpView() {
   const [activeFilter, setActiveFilter] = useState<FilterType>('All');
   const [searchText, setSearchText] = useState('');
+  const [filterVisible, setFilterVisible] = useState(false);
+  const [appliedFilters, setAppliedFilters] = useState<FilterValues>(
+    DEFAULT_FOLLOWUP_FILTERS,
+  );
+  const [filterMeta, setFilterMeta] = useState<FollowUpFilters | null>(null);
+  const [employeeList, setEmployeeList] = useState<FollowUpFilterOption[]>([]);
 
   const [followUps, setFollowUps] = useState<FollowUpItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -159,6 +262,15 @@ export default function FollowUpView() {
   const loadingMoreRef = useRef(false);
   const hasMoreRef = useRef(true);
   const requestIdRef = useRef(0);
+
+  const statusOptions = useMemo(
+    () => mapStatusOptions(filterMeta),
+    [filterMeta],
+  );
+  const employeeOptions = useMemo(
+    () => mapEmployeeOptions(filterMeta, employeeList),
+    [employeeList, filterMeta],
+  );
 
   const mapFollowUp = (item: any): FollowUpItem => {
     const dateValue = parseFollowUpDate(item.follow_up_date);
@@ -241,7 +353,15 @@ export default function FollowUpView() {
       const response = await followupApi.getFollowups({
         filter: activeFilter.toLowerCase(),
         page,
-        search: searchText.trim(),
+        page_no: page,
+        item_per_page: 10,
+        items_per_page: 10,
+        per_page: 10,
+        search: searchText.trim() || undefined,
+        status: appliedFilters.status || undefined,
+        from: toApiDate(appliedFilters.fromDate) || undefined,
+        to: toApiDate(appliedFilters.toDate) || undefined,
+        assigned_to: appliedFilters.assignedTo || undefined,
       });
 
       // Ignore outdated requests
@@ -250,6 +370,13 @@ export default function FollowUpView() {
       }
 
       const responseData = response?.data;
+
+      if (responseData?.filters) {
+        setFilterMeta(responseData.filters);
+      }
+      if (responseData?.employees?.length) {
+        setEmployeeList(responseData.employees);
+      }
 
       const records = responseData?.followups || [];
       if (page > 1 && records.length === 0) {
@@ -325,10 +452,8 @@ export default function FollowUpView() {
   };
 
   useEffect(() => {
-    fetchFollowUps();
-  }, [activeFilter, searchText]);
-
-  const filteredData = followUps;
+    fetchFollowUps(1);
+  }, [activeFilter, searchText, appliedFilters]);
 
   const handleCallNow = async (phoneNumber?: string) => {
     if (!phoneNumber) {
@@ -614,9 +739,9 @@ export default function FollowUpView() {
 
             <Pressable
               style={styles.filterButton}
-              onPress={() => {
-                // TODO: open advanced filters
-              }}
+              onPress={() => setFilterVisible(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Open follow-up filters"
             >
               <FilterIcon width={20} height={20} />
             </Pressable>
@@ -697,6 +822,21 @@ export default function FollowUpView() {
           }
         />
       </View>
+
+      {filterVisible && <FilterOptionsModal
+        snapPoints={['60%']}
+        visible={filterVisible}
+        onClose={() => setFilterVisible(false)}
+        value={appliedFilters}
+        showDateType={false}
+        dateRangeLabel="Follow Up Date"
+        statusOptions={statusOptions}
+        statusLabel="Status"
+        employeeOptions={employeeOptions}
+        employeeLabel="Employee"
+        sheetName="followups-filter-options"
+        onApply={setAppliedFilters}
+      />}
     </SafeAreaView>
   );
 }

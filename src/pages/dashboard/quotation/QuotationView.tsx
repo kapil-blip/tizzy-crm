@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Dimensions,
   FlatList,
+  Image,
   Modal,
   PermissionsAndroid,
   Platform,
@@ -17,6 +18,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import Header from '../../../components/Header';
 import Icon from '../../../components/Icon';
 import FilterOptionsModal, {
+  type FilterOption,
   type FilterValues,
 } from '../../../components/FilterOptionsModal';
 import { COLORS } from '../../../assets/themes/colors';
@@ -49,6 +51,8 @@ import {
   SendQuotationMailPayload,
 } from '../../../services/apiservices/quotationsApi';
 import RNFS from 'react-native-fs';
+import BagePercentIcon from '../../../assets/images/badge-percent.svg';
+import HandshakeIcon from '../../../assets/images/handshake.svg';
 
 type FilterType =
   | 'All'
@@ -90,20 +94,23 @@ const FILTER_TABS: Record<FilterType, string> = {
 
 const SEARCH_DEBOUNCE_MS = 400;
 
-const DATE_TYPE_OPTIONS = [
+const DATE_TYPE_OPTIONS: FilterOption[] = [
+  { value: '', label: 'All' },
   { value: 'created_at', label: 'Created Date' },
   { value: 'follow_up', label: 'Follow-up Date' },
   { value: 'sent', label: 'Shared Date' },
 ];
 
-const STATUS_OPTIONS = [
+const STATUS_OPTIONS: FilterOption[] = [
+  { value: '', label: 'All' },
+  { value: 'shared', label: 'Shared' },
   { value: 'pending', label: 'Pending' },
   { value: 'approved', label: 'Approved' },
   { value: 'rejected', label: 'Rejected' },
 ];
 
 const DEFAULT_FILTERS: FilterValues = {
-  dateType: 'created_at',
+  dateType: '',
   fromDate: '',
   toDate: '',
   status: '',
@@ -193,6 +200,7 @@ export default function QuotationView() {
     permissions,
     'discount_approval',
   );
+  const canViewCrmDeals = hasModuleAccess(permissions, 'crm_deals');
   const canViewDiscountStatus = hasModuleAccess(
     permissions,
     'discount_status',
@@ -363,10 +371,7 @@ export default function QuotationView() {
                 : activeDiscountTab
               : appliedFilters.status || undefined,
           search: debouncedSearch,
-          date_type:
-            appliedFilters.fromDate || appliedFilters.toDate
-              ? appliedFilters.dateType
-              : undefined,
+          date_type: appliedFilters.dateType || undefined,
           from: toApiDate(appliedFilters.fromDate) || undefined,
           to: toApiDate(appliedFilters.toDate) || undefined,
         });
@@ -1213,7 +1218,45 @@ export default function QuotationView() {
       edges={['top']}
     >
       {/* Header - Fixed */}
-      <Header title="Quotations" showNotificationAndChat />
+      <Header
+        title="Quotations"
+        rightActions={
+          <View style={styles.headerActions}>
+            {canViewDiscountApproval ? (
+              <Pressable
+                style={({ pressed }) => [
+                  styles.headerIconButton,
+                  { opacity: pressed ? 0.5 : 1 },
+                ]}
+                onPress={() => navigate('DiscountApproval', {})}
+                accessibilityRole="button"
+                accessibilityLabel="Discount Approval"
+              >
+                {/* <Icon
+                  family="MaterialCommunityIcons"
+                  name="file-percent-outline"
+                  size={26}
+                  color="#30343B"
+                /> */}
+                <BagePercentIcon width={26} height={26} />
+              </Pressable>
+            ) : null}
+            {canViewCrmDeals ? (
+              <Pressable
+                style={({ pressed }) => [
+                  styles.headerIconButton,
+                  { opacity: pressed ? 0.5 : 1 },
+                ]}
+                onPress={() => navigate('CrmDeals', {})}
+                accessibilityRole="button"
+                accessibilityLabel="CRM Deals"
+              >
+                <HandshakeIcon width={24} height={24} />
+              </Pressable>
+            ) : null}
+          </View>
+        }
+      />
 
       <View style={styles.headerShadow} />
 
@@ -1413,35 +1456,20 @@ export default function QuotationView() {
           }
         />
 
-        <FilterOptionsModal
-          visible={filterVisible}
-          onClose={() => setFilterVisible(false)}
-          value={appliedFilters}
-          dateTypeOptions={DATE_TYPE_OPTIONS}
-          statusOptions={STATUS_OPTIONS}
-          onApply={setAppliedFilters}
-        />
-      </View>
-
-      {canViewDiscountApproval ? (
-        <Pressable
-          style={({ pressed }) => [
-            styles.floatingButton,
-            { opacity: pressed ? 0.8 : 1 },
-          ]}
-          onPress={() => {
-            navigate('DiscountApproval', {});
-          }}
-          accessibilityLabel="Discount Approval"
-        >
-          <Icon
-            family="Feather"
-            name="percent"
-            size={26}
-            color={COLORS.WHITE}
+        {filterVisible ? (
+          <FilterOptionsModal
+            visible={filterVisible}
+            onClose={() => setFilterVisible(false)}
+            value={appliedFilters}
+            dateTypeOptions={DATE_TYPE_OPTIONS}
+            statusOptions={STATUS_OPTIONS}
+            statusLabel="Status"
+            sheetName="quotations-filter-options"
+            snapPoints={['70%']}
+            onApply={setAppliedFilters}
           />
-        </Pressable>
-      ) : null}
+        ) : null}
+      </View>
 
       {/* <Modal
         visible={!!menu}

@@ -21,6 +21,11 @@ import type { RouteProp } from '@react-navigation/native';
 
 import Header from '../../../components/Header';
 import Icon from '../../../components/Icon';
+import { toApiDate } from '../../../components/DatePicker';
+import FilterOptionsModal, {
+    type FilterOption,
+    type FilterValues,
+} from '../../../components/FilterOptionsModal';
 import styles from './LeadStyle';
 import { COLORS } from '../../../assets/themes/colors';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -48,7 +53,65 @@ import {
     hasPermission,
     textOrFallback,
 } from '../../../utils/Utils';
-import DealsTabView from './deals/DealsTabView';
+const DATE_TYPE_OPTIONS: FilterOption[] = [
+    { value: 'created', label: 'Created Date' },
+    { value: 'updated', label: 'Updated Date' },
+];
+
+const DEFAULT_LEAD_FILTERS: FilterValues = {
+    dateType: 'created',
+    fromDate: '',
+    toDate: '',
+    status: '',
+    assignedTo: '',
+    priority: '',
+    bifurcation: '',
+};
+
+const toFilterOptionText = (value: unknown): string => {
+    if (value == null) return '';
+    if (typeof value === 'string' || typeof value === 'number') {
+        return String(value).trim();
+    }
+    if (typeof value === 'object') {
+        const record = value as Record<string, unknown>;
+        const label =
+            record.name ?? record.label ?? record.value ?? record.id ?? '';
+        return String(label).trim();
+    }
+    return '';
+};
+
+const toFilterOptions = (
+    values?: Array<unknown> | null,
+    includeAll = true,
+): FilterOption[] => {
+    const mapped = (values ?? [])
+        .map(value => {
+            if (value != null && typeof value === 'object') {
+                const record = value as Record<string, unknown>;
+                const optionValue = toFilterOptionText(
+                    record.value ?? record.id ?? record.name ?? record.label,
+                );
+                const optionLabel = toFilterOptionText(
+                    record.label ?? record.name ?? record.value ?? record.id,
+                );
+                if (!optionValue && !optionLabel) return null;
+                return {
+                    value: optionValue || optionLabel,
+                    label: optionLabel || optionValue,
+                };
+            }
+
+            const text = toFilterOptionText(value);
+            return text ? { value: text, label: text } : null;
+        })
+        .filter((item): item is FilterOption => !!item);
+
+    if (!includeAll) return mapped;
+    if (mapped.some(item => item.value === '')) return mapped;
+    return [{ value: '', label: 'All' }, ...mapped];
+};
 
 type LeadStatus = string;
 
@@ -89,8 +152,6 @@ const mapLead = (lead: CrmLead): Lead => ({
     status: lead.lead_status?.trim() || 'New',
 });
 
-type TopTab = 'leads' | 'deals';
-
 type LeadUploadField = {
     key: string;
     label: string;
@@ -114,10 +175,21 @@ export default function LeadsView() {
     const dispatch = useAppDispatch();
     const navigation = useNavigation();
     const route = useRoute<RouteProp<DashboardTabParamList, 'Leads'>>();
-    const [topTab, setTopTab] = useState<TopTab>('leads');
     const [search, setSearch] = useState('');
     const [debouncedSearch, setDebouncedSearch] = useState('');
     const [selectedFilter, setSelectedFilter] = useState('All');
+    const [filterVisible, setFilterVisible] = useState(false);
+    const [appliedFilters, setAppliedFilters] =
+        useState<FilterValues>(DEFAULT_LEAD_FILTERS);
+    const [statusOptions, setStatusOptions] = useState<FilterOption[]>([
+        { value: '', label: 'All' },
+    ]);
+    const [priorityOptions, setPriorityOptions] = useState<FilterOption[]>([
+        { value: '', label: 'All' },
+    ]);
+    const [bifurcationOptions, setBifurcationOptions] = useState<FilterOption[]>([
+        { value: '', label: 'All' },
+    ]);
     const [leads, setLeads] = useState<Lead[]>([]);
     const [leadsMeta, setLeadsMeta] = useState<LeadsMeta>({
         pagination: null,
@@ -155,8 +227,6 @@ export default function LeadsView() {
         permissions,
         'exhibition_leads',
     );
-    const canViewCrmDeals = hasModuleAccess(permissions, 'crm_deals');
-
     const leadFilters = useMemo(
         () =>
             FILTERS.filter(filter => {
@@ -172,12 +242,6 @@ export default function LeadsView() {
             setSelectedFilter('All');
         }
     }, [leadFilters, selectedFilter]);
-
-    useEffect(() => {
-        if (!canViewCrmDeals && topTab === 'deals') {
-            setTopTab('leads');
-        }
-    }, [canViewCrmDeals, topTab]);
 
     useEffect(() => {
         const timer = setTimeout(
@@ -204,11 +268,21 @@ export default function LeadsView() {
                 const response = await leadsApi.getLeads({
                     page_no: page,
                     item_per_page: 10,
-                    search: debouncedSearch,
+                    search: debouncedSearch || undefined,
                     source:
                         selectedFilter === 'JD' || selectedFilter === 'Exhibition'
                             ? selectedFilter
                             : 'all',
+                    lead_status: appliedFilters.status || undefined,
+                    lead_category: appliedFilters.priority || undefined,
+                    lead_bifurcation: appliedFilters.bifurcation || undefined,
+                    assigned_to: appliedFilters.assignedTo || undefined,
+                    date_type:
+                        appliedFilters.fromDate || appliedFilters.toDate
+                            ? appliedFilters.dateType || 'created'
+                            : undefined,
+                    from: toApiDate(appliedFilters.fromDate) || undefined,
+                    to: toApiDate(appliedFilters.toDate) || undefined,
                 });
                 if (requestId !== requestIdRef.current) return;
 
@@ -261,7 +335,30 @@ export default function LeadsView() {
                 }
             }
         },
-        [debouncedSearch, dispatch, selectedFilter],
+        [appliedFilters, debouncedSearch, dispatch, selectedFilter],
+    );
+
+    const loadFilterOptions = useCallback(async () => {
+        try {
+            const response = await leadsApi.getCreateLeadData();
+            if (!response.success || !response.data?.options) return;
+
+            const options = response.data.options;
+            setStatusOptions(toFilterOptions(options.lead_status));
+            setPriorityOptions(toFilterOptions(options.lead_priority));
+            setBifurcationOptions(toFilterOptions(options.lead_bifurcation));
+        } catch (error) {
+            console.log('Lead filter options error:', error);
+        }
+    }, []);
+
+    useEffect(() => {
+        void loadFilterOptions();
+    }, [loadFilterOptions]);
+
+    const employeeOptions = useMemo(
+        () => toFilterOptions(leadsMeta.employees),
+        [leadsMeta.employees],
     );
 
     useFocusEffect(
@@ -273,7 +370,6 @@ export default function LeadsView() {
     useFocusEffect(
         useCallback(() => {
             if (route.params?.openUpload) {
-                setTopTab('leads');
                 setUploadVisible(true);
                 navigation.setParams({ openUpload: undefined } as never);
             }
@@ -843,37 +939,6 @@ export default function LeadsView() {
             <Header title="Leads" showNotificationAndChat />
             <View style={styles.bottomShadow} />
             <View style={styles.content}>
-                <View style={styles.topTabs}>
-                    {([
-                        { key: 'leads', label: 'Leads' },
-                        { key: 'deals', label: 'Deals' },
-                    ] as const).map(tab => {
-                        const active = topTab === tab.key;
-                        return (
-                            <Pressable
-                                key={tab.key}
-                                style={[
-                                    styles.topTab,
-                                    active && styles.topTabActive,
-                                ]}
-                                onPress={() => setTopTab(tab.key)}
-                            >
-                                <Text
-                                    style={[
-                                        styles.topTabText,
-                                        active && styles.topTabTextActive,
-                                    ]}
-                                >
-                                    {tab.label}
-                                </Text>
-                            </Pressable>
-                        );
-                    })}
-                </View>
-
-                {topTab === 'deals' ? (
-                    <DealsTabView />
-                ) : (
                     <FlatList
                         data={leads}
                         keyExtractor={item => item.id}
@@ -919,9 +984,9 @@ export default function LeadsView() {
                                             styles.filterButton,
                                             { opacity: pressed ? 0.7 : 1 },
                                         ]}
-                                        onPress={() => {
-                                            // Open filters
-                                        }}
+                                        onPress={() => setFilterVisible(true)}
+                                        accessibilityRole="button"
+                                        accessibilityLabel="Open lead filters"
                                     >
                                         <FilterIcon width={20} height={20} />
                                     </Pressable>
@@ -1042,7 +1107,23 @@ export default function LeadsView() {
                             ) : null
                         }
                     />
-                )}
+
+                {filterVisible && <FilterOptionsModal
+                    visible={filterVisible}
+                    onClose={() => setFilterVisible(false)}
+                    value={appliedFilters}
+                    dateTypeOptions={DATE_TYPE_OPTIONS}
+                    statusOptions={statusOptions}
+                    statusLabel="Lead Status"
+                    employeeOptions={employeeOptions}
+                    employeeLabel="Employee"
+                    priorityOptions={priorityOptions}
+                    priorityLabel="Lead Priority"
+                    bifurcationOptions={bifurcationOptions}
+                    bifurcationLabel="Lead Bifurcation"
+                    sheetName="leads-filter-options"
+                    onApply={setAppliedFilters}
+                />}
             </View>
 
             <Modal
@@ -1096,7 +1177,7 @@ export default function LeadsView() {
                 </Pressable>
             </Modal>
 
-            {topTab === 'leads' && canAddLeads ? (
+            {canAddLeads ? (
                 <Pressable
                     style={({ pressed }) => [
                         styles.floatingButton,

@@ -92,6 +92,67 @@ export const hasPermission = (
   );
 };
 
+export const USER_ROLE_OPTIONS = [
+  { id: 'Account Manager', name: 'Account Manager' },
+  {
+    id: 'Business Development Executive',
+    name: 'Business Development Executive',
+  },
+  { id: 'Sales Executive', name: 'Sales Executive' },
+  { id: 'Sales Manager', name: 'Sales Manager' },
+] as const;
+
+const normalizeUserRole = (value?: string | null) =>
+  (value || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+
+const getUserRoleLabel = (user?: {
+  role?: string | null;
+  designation?: string | { id?: number | string; name?: string } | null;
+} | null) => {
+  if (!user) return '';
+  if (typeof user.designation === 'string' && user.designation.trim()) {
+    return user.designation.trim();
+  }
+  if (
+    user.designation &&
+    typeof user.designation === 'object' &&
+    user.designation.name?.trim()
+  ) {
+    return user.designation.name.trim();
+  }
+  return user.role?.trim() || '';
+};
+
+const isUserRole = (
+  user:
+    | {
+        role?: string | null;
+        designation?: string | { id?: number | string; name?: string } | null;
+      }
+    | null
+    | undefined,
+  roleName: string,
+) => {
+  const expected = normalizeUserRole(roleName);
+  const keys = [
+    normalizeUserRole(getUserRoleLabel(user)),
+    normalizeUserRole(user?.role),
+  ];
+  return keys.some(
+    key =>
+      key === expected || key.replace(/_/g, '') === expected.replace(/_/g, ''),
+  );
+};
+
+/** Monthly Target is only for Sales Executive and Sales Manager. */
+export const canViewMonthlyTarget = (
+  user?: {
+    role?: string | null;
+    designation?: string | { id?: number | string; name?: string } | null;
+  } | null,
+) =>
+  isUserRole(user, 'Sales Executive') || isUserRole(user, 'Sales Manager');
+
 /** Lead status badge colors (shared across Leads, Follow-up, etc.). */
 export const getLeadStatusColor = (status?: string | null) => {
   switch ((status || '').trim().toLowerCase()) {

@@ -31,9 +31,24 @@ export type CrmDeal = {
   action_label?: string | null;
   order_id?: number | null;
   crm_order_no?: string | null;
+  order_status?: string | null;
+  order_status_label?: string | null;
+  payment_status?: string | null;
+  payment_status_label?: string | null;
   po_number?: string | null;
   po_journey_status?: string | null;
   created_at?: string | null;
+};
+
+export type DealPaymentStatusOption = {
+  value?: string | null;
+  label?: string | null;
+};
+
+export type DealInvoiceSendOptions = {
+  types?: DealPaymentStatusOption[] | null;
+  payment_statuses?: DealPaymentStatusOption[] | null;
+  defaults?: Record<string, unknown> | null;
 };
 
 export type DealsPagination = {
@@ -47,10 +62,45 @@ export type DealsPagination = {
   to?: number | null;
 };
 
+export type DealsFilterOption = {
+  value?: string | number | null;
+  label?: string | null;
+  id?: number | string | null;
+  name?: string | null;
+};
+
+export type DealsFilterInput = {
+  key?: string | null;
+  label?: string | null;
+  type?: string | null;
+  format?: string | null;
+  placeholder?: string | null;
+  value?: string | number | null;
+  options?: DealsFilterOption[] | null;
+  aliases?: string[] | null;
+};
+
+export type DealsFilters = {
+  applied?: Record<string, string | number | null> | null;
+  date_types?: DealsFilterOption[] | null;
+  deal_types?: DealsFilterOption[] | null;
+  employees?: DealsFilterOption[] | null;
+  inputs?: DealsFilterInput[] | null;
+  months?: DealsFilterOption[] | null;
+  payment_statuses?: DealsFilterOption[] | null;
+  po_statuses?: DealsFilterOption[] | null;
+  sort_options?: DealsFilterOption[] | null;
+  statuses?: DealsFilterOption[] | null;
+  params?: Record<string, string> | null;
+};
+
 export type DealsResponseData = {
   deals: CrmDeal[];
   pagination: DealsPagination;
   employees?: Array<{ id?: number | null; name?: string | null }>;
+  filters?: DealsFilters | null;
+  progress?: Record<string, unknown> | null;
+  invoice_send?: Record<string, unknown> | null;
 };
 
 export type GetDealsParams = {
@@ -62,6 +112,9 @@ export type GetDealsParams = {
   status?: string;
   deal_type?: string;
   assigned_to?: string;
+  payment_status?: string;
+  po_status?: string;
+  month?: string;
   from?: string;
   to?: string;
   date_type?: string;
@@ -146,6 +199,7 @@ export type DealDetailData = {
   links?: DealDetailLinks | null;
   po_journey?: DealPoJourneyStep[];
   billing_cycle_options?: string[];
+  invoice_send_options?: DealInvoiceSendOptions | null;
 };
 
 export const dealsApi = {
@@ -160,6 +214,9 @@ export const dealsApi = {
         status: params.status,
         deal_type: params.deal_type,
         assigned_to: params.assigned_to,
+        payment_status: params.payment_status,
+        po_status: params.po_status,
+        month: params.month,
         from: params.from,
         to: params.to,
         date_type: params.date_type,
@@ -179,4 +236,12 @@ export const dealsApi = {
     ),
   generatePO: (dealId: string | number, payload: FormData) =>
     apiClient.post(`/deals/${dealId}/po`, payload),
+  updatePaymentStatus: (payload: {
+    deal_id: number | string;
+    payment_status: string;
+  }) =>
+    apiClient.post<DealDetailData>('/deals/payment-status', {
+      deal_id: payload.deal_id,
+      payment_status: payload.payment_status,
+    }),
 };

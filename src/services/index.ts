@@ -62,6 +62,8 @@ export type {
   CrmDeal,
   DealsPagination,
   DealsResponseData,
+  DealsFilters,
+  DealsFilterOption,
   GetDealsParams,
   DealDetailData,
   DealOrderItem,

@@ -3,9 +3,9 @@ import { CommonActions, createNavigationContainerRef, StackActions } from '@reac
 export const navigationRef = createNavigationContainerRef();
 
 // Navigate to any screen
-export function navigate(name: string, params: any) {
+export function navigate(name: string, params?: object) {
   if (navigationRef.isReady()) {
-    navigationRef.navigate(name, params);
+    navigationRef.dispatch(CommonActions.navigate(name, params));
   }
 }
 
