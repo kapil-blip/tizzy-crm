@@ -5,9 +5,11 @@
 import * as React from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Provider } from 'react-redux';
 import { View } from 'react-native';
+import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 
 import LoginView from './src/pages/authentication/login/LoginView';
 import AnimatedBootSplash from './src/components/AnimatedBootSplash';
@@ -59,6 +61,7 @@ import LeadPerformanceView from './src/pages/dashboard/profile/reports/leadperfo
 import DealOpportunityView from './src/pages/dashboard/profile/reports/dealopportunity/DealOpportunityView';
 import QuotationsReportView from './src/pages/dashboard/profile/reports/quotationsreport/QuotationsReportView';
 import ActivitiesReportView from './src/pages/dashboard/profile/reports/activitiesreport/ActivitiesReportView';
+import DealsView from './src/pages/dashboard/leads/deals/DealsView';
 import OrderPreviewView from './src/pages/dashboard/leads/deals/orderpreview/OrderPreviewView';
 import NotificationView from './src/pages/notification/NotificationView';
 import ChatView from './src/pages/chat/ChatView';
@@ -137,94 +140,101 @@ export default function App() {
 
   if (initialRoute == null) {
     return (
-      <Provider store={store}>
-        <SafeAreaProvider>
-          <AppStatusBar />
-          <AnimatedBootSplash ready={false} onHidden={() => undefined} />
-        </SafeAreaProvider>
-      </Provider>
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <Provider store={store}>
+          <SafeAreaProvider>
+            <AppStatusBar />
+            <AnimatedBootSplash ready={false} onHidden={() => undefined} />
+          </SafeAreaProvider>
+        </Provider>
+      </GestureHandlerRootView>
     );
   }
 
   return (
-    <Provider store={store}>
-      <SafeAreaProvider>
-        <View style={{ flex: 1 }}>
-          {!splashHidden && (
-            <AnimatedBootSplash
-              ready={appReady && navigationReady}
-              onHidden={() => setSplashHidden(true)}
-            />
-          )}
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <Provider store={store}>
+        <SafeAreaProvider>
+          <BottomSheetModalProvider>
+            <View style={{ flex: 1 }}>
+              {!splashHidden && (
+                <AnimatedBootSplash
+                  ready={appReady && navigationReady}
+                  onHidden={() => setSplashHidden(true)}
+                />
+              )}
 
-          <AppStatusBar />
+              <AppStatusBar />
 
-          <NavigationContainer
-            ref={navigationRef}
-            onReady={() => {
-              setNavigationReady(true);
-            }}
-          >
-            <Stack.Navigator
-              initialRouteName={initialRoute}
-              screenOptions={{
-                headerShown: false,
-              }}
-            >
-              <Stack.Screen name="Login" component={LoginView} />
-              <Stack.Screen
-                name="ResetPassword"
-                component={ResetPasswordView}
-              />
-              <Stack.Screen name="Dashboard" component={DashboardView} />
-              <Stack.Screen name="Leads" component={LeadsView} />
-              <Stack.Screen name="AddLeads" component={AddLeadsView} />
-              <Stack.Screen name="LeadDetail" component={LeadDetailView} />
-              <Stack.Screen name="Followup" component={FollowupView} />
-              <Stack.Screen name="Quotation" component={QuotationView} />
-              <Stack.Screen name="AddQuotation" component={AddQuotationView} />
-              <Stack.Screen name="QuotationDetail" component={QuotationDetailView} />
-              <Stack.Screen name="QuotationHistory" component={QuotationHistoryView} />
-              <Stack.Screen name="DiscountApproval" component={DiscountApprovalView} />
-              <Stack.Screen name="MyActivity" component={MyActivityView} />
-              <Stack.Screen name="Employee" component={EmployeeManagementView} />
-              <Stack.Screen name="Employees" component={EmployeesView} />
-              <Stack.Screen name="AddEmployee" component={AddEmployeeView} />
-              <Stack.Screen name="EmployeeDetail" component={EmployeeDetailView} />
-              <Stack.Screen name="EmployeePermissions" component={EmployeePermissionsView} />
-              <Stack.Screen name="AttendanceOverview" component={AttendanceOverviewView} />
-              <Stack.Screen name="AttendanceDetail" component={AttendanceDetailView} />
-              <Stack.Screen name="HelpSupport" component={HelpSupportView} />
-              <Stack.Screen name="FollowupDetail" component={FollowupDetailsView} />
-              <Stack.Screen name="CRMSettings" component={CrmSettingView} />
-              <Stack.Screen name="LeadSources" component={LeadSourcesView} />
-              <Stack.Screen name="AddLeadSource" component={AddLeadSourceView} />
-              <Stack.Screen name="LeadStatus" component={LeadStatusView} />
-              <Stack.Screen name="AddLeadStatus" component={AddLeadStatusView} />
-              <Stack.Screen name="leadBifurcation" component={LeadBifurcationView} />
-              <Stack.Screen name="AddLeadBifurcation" component={AddLeadBifurcationView} />
-              <Stack.Screen name="LeadPriority" component={LeadPriorityView} />
-              <Stack.Screen name="AddLeadPriority" component={AddLeadPriorityView} />
-              <Stack.Screen name="Designation" component={DesignationView} />
-              <Stack.Screen name="AddDesignation" component={AddDesignationView} />
-              <Stack.Screen name="CompanyProfile" component={CompanyProfileView} />
-              <Stack.Screen name="Reports" component={ReportsView} />
-              <Stack.Screen name="SalesPerformance" component={SalesPerformanceView} />
-              <Stack.Screen name="LeadPerformance" component={LeadPerformanceView} />
-              <Stack.Screen name="DealOpportunity" component={DealOpportunityView} />
-              <Stack.Screen name="QuotationsReport" component={QuotationsReportView} />
-              <Stack.Screen name="ActivitiesReport" component={ActivitiesReportView} />
-              <Stack.Screen name="OrderPreview" component={OrderPreviewView} />
-              <Stack.Screen name="Notification" component={NotificationView} />
-              <Stack.Screen name="Chat" component={ChatView} />
-              <Stack.Screen name="ChatThread" component={ChatThreadView} />
-            </Stack.Navigator>
-          </NavigationContainer>
+              <NavigationContainer
+                ref={navigationRef}
+                onReady={() => {
+                  setNavigationReady(true);
+                }}
+              >
+                <Stack.Navigator
+                  initialRouteName={initialRoute}
+                  screenOptions={{
+                    headerShown: false,
+                  }}
+                >
+                  <Stack.Screen name="Login" component={LoginView} />
+                  <Stack.Screen
+                    name="ResetPassword"
+                    component={ResetPasswordView}
+                  />
+                  <Stack.Screen name="Dashboard" component={DashboardView} />
+                  <Stack.Screen name="Leads" component={LeadsView} />
+                  <Stack.Screen name="AddLeads" component={AddLeadsView} />
+                  <Stack.Screen name="LeadDetail" component={LeadDetailView} />
+                  <Stack.Screen name="Followup" component={FollowupView} />
+                  <Stack.Screen name="Quotation" component={QuotationView} />
+                  <Stack.Screen name="AddQuotation" component={AddQuotationView} />
+                  <Stack.Screen name="QuotationDetail" component={QuotationDetailView} />
+                  <Stack.Screen name="QuotationHistory" component={QuotationHistoryView} />
+                  <Stack.Screen name="DiscountApproval" component={DiscountApprovalView} />
+                  <Stack.Screen name="MyActivity" component={MyActivityView} />
+                  <Stack.Screen name="Employee" component={EmployeeManagementView} />
+                  <Stack.Screen name="Employees" component={EmployeesView} />
+                  <Stack.Screen name="AddEmployee" component={AddEmployeeView} />
+                  <Stack.Screen name="EmployeeDetail" component={EmployeeDetailView} />
+                  <Stack.Screen name="EmployeePermissions" component={EmployeePermissionsView} />
+                  <Stack.Screen name="AttendanceOverview" component={AttendanceOverviewView} />
+                  <Stack.Screen name="AttendanceDetail" component={AttendanceDetailView} />
+                  <Stack.Screen name="HelpSupport" component={HelpSupportView} />
+                  <Stack.Screen name="FollowupDetail" component={FollowupDetailsView} />
+                  <Stack.Screen name="CRMSettings" component={CrmSettingView} />
+                  <Stack.Screen name="LeadSources" component={LeadSourcesView} />
+                  <Stack.Screen name="AddLeadSource" component={AddLeadSourceView} />
+                  <Stack.Screen name="LeadStatus" component={LeadStatusView} />
+                  <Stack.Screen name="AddLeadStatus" component={AddLeadStatusView} />
+                  <Stack.Screen name="leadBifurcation" component={LeadBifurcationView} />
+                  <Stack.Screen name="AddLeadBifurcation" component={AddLeadBifurcationView} />
+                  <Stack.Screen name="LeadPriority" component={LeadPriorityView} />
+                  <Stack.Screen name="AddLeadPriority" component={AddLeadPriorityView} />
+                  <Stack.Screen name="Designation" component={DesignationView} />
+                  <Stack.Screen name="AddDesignation" component={AddDesignationView} />
+                  <Stack.Screen name="CompanyProfile" component={CompanyProfileView} />
+                  <Stack.Screen name="Reports" component={ReportsView} />
+                  <Stack.Screen name="SalesPerformance" component={SalesPerformanceView} />
+                  <Stack.Screen name="LeadPerformance" component={LeadPerformanceView} />
+                  <Stack.Screen name="DealOpportunity" component={DealOpportunityView} />
+                  <Stack.Screen name="QuotationsReport" component={QuotationsReportView} />
+                  <Stack.Screen name="ActivitiesReport" component={ActivitiesReportView} />
+                  <Stack.Screen name="CrmDeals" component={DealsView} />
+                  <Stack.Screen name="OrderPreview" component={OrderPreviewView} />
+                  <Stack.Screen name="Notification" component={NotificationView} />
+                  <Stack.Screen name="Chat" component={ChatView} />
+                  <Stack.Screen name="ChatThread" component={ChatThreadView} />
+                </Stack.Navigator>
+              </NavigationContainer>
 
-          <Loader />
-          <Toast />
-        </View>
-      </SafeAreaProvider>
-    </Provider>
+              <Loader />
+              <Toast />
+            </View>
+          </BottomSheetModalProvider>
+        </SafeAreaProvider>
+      </Provider>
+    </GestureHandlerRootView>
   );
 }

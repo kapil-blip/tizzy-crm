@@ -655,27 +655,17 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
 
-  /* ================= FLOATING BUTTON ================= */
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
 
-  floatingButton: {
-    position: 'absolute',
-    right: 16,
-    bottom: 16,
-    width: 56,
-    height: 56,
-    borderRadius: 16,
-    backgroundColor: COLORS.PRIMARY,
+  headerIconButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
-    elevation: 6,
-    shadowColor: '#000',
-    shadowOffset: {
-      width: 0,
-      height: 3,
-    },
-    shadowOpacity: 0.2,
-    shadowRadius: 5,
-    zIndex: 20,
   },
 
   quotationCardBanner: {

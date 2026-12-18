@@ -1,10 +1,83 @@
-import { apiClient, buildQuery } from "./api";
+import { apiClient, buildQuery } from './api';
+
+export type FollowUpFilterOption = {
+  id?: number | string | null;
+  value?: string | number | null;
+  label?: string | null;
+  name?: string | null;
+  employee_name?: string | null;
+};
+
+export type FollowUpFilterInput = {
+  key?: string | null;
+  label?: string | null;
+  type?: string | null;
+  options?: FollowUpFilterOption[] | null;
+  value?: string | number | null;
+  format?: string | null;
+  placeholder?: string | null;
+  aliases?: string[] | null;
+};
+
+export type FollowUpFilters = {
+  applied?: Record<string, unknown> | null;
+  inputs?: FollowUpFilterInput[] | null;
+  tabs?: FollowUpFilterOption[] | null;
+  statuses?: FollowUpFilterOption[] | null;
+  follow_up_types?: FollowUpFilterOption[] | null;
+  employees?: FollowUpFilterOption[] | null;
+  list?: string[] | null;
+  params?: Record<string, string> | null;
+};
 
 export type GetFollowupsParams = {
   page?: number;
+  page_no?: number;
   limit?: number;
+  item_per_page?: number;
+  items_per_page?: number;
+  per_page?: number;
   search?: string;
   filter?: string;
+  status?: string;
+  lead_status?: string;
+  from?: string;
+  to?: string;
+  assigned_to?: string;
+  employee?: string;
+};
+
+export type FollowUpListItem = {
+  id: number;
+  name?: string | null;
+  company_name?: string | null;
+  email?: string | null;
+  mobile?: string | null;
+  follow_up_date?: string | null;
+  follow_up_note?: string | null;
+  lead_status?: string | null;
+  assigned_to?: string | null;
+  employee?: string | null;
+  employee_name?: string | null;
+  follow_up_type?: string | null;
+  follow_up_type_label?: string | null;
+  [key: string]: unknown;
+};
+
+export type FollowUpsResponseData = {
+  followups?: FollowUpListItem[] | null;
+  pagination?: {
+    page_no?: number;
+    item_per_page?: number;
+    current_page?: number;
+    last_page?: number;
+    per_page?: number;
+    total?: number;
+    from?: number;
+    to?: number;
+  } | null;
+  employees?: FollowUpFilterOption[] | null;
+  filters?: FollowUpFilters | null;
 };
 
 export type FollowUpHistoryItem = {
@@ -108,8 +181,26 @@ type FollowUpDetailResponseData = {
 };
 
 export const followupApi = {
-  getFollowups: (params: GetFollowupsParams) => {
-    return apiClient.get(`/followups${buildQuery({ ...params, search: params.search?.trim() })}`);
+  getFollowups: (params: GetFollowupsParams = {}) => {
+    return apiClient.get<FollowUpsResponseData>(
+      `/followups${buildQuery({
+        filter: params.filter,
+        page: params.page,
+        page_no: params.page_no ?? params.page,
+        item_per_page:
+          params.item_per_page ?? params.items_per_page ?? params.limit,
+        items_per_page:
+          params.items_per_page ?? params.item_per_page ?? params.limit,
+        per_page: params.per_page ?? params.item_per_page ?? params.limit,
+        search: params.search?.trim(),
+        status: params.status,
+        lead_status: params.lead_status,
+        from: params.from,
+        to: params.to,
+        assigned_to: params.assigned_to,
+        employee: params.employee,
+      })}`,
+    );
   },
 
   // Get follow-up details

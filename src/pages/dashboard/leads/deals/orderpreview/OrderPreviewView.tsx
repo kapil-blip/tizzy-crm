@@ -1,6 +1,5 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Modal,
   Pressable,
   ScrollView,
   StatusBar,
@@ -11,9 +10,11 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRoute } from '@react-navigation/native';
 
+import BottomSheetSelect from '../../../../../components/BottomSheetSelect';
 import DatePicker, { toApiDate } from '../../../../../components/DatePicker';
 import Header from '../../../../../components/Header';
 import Icon from '../../../../../components/Icon';
+import PdfViewer from '../../../../../components/PdfViewer';
 import { goBack } from '../../../../../navigation/NavigationService';
 import { dealsApi } from '../../../../../services';
 import type { DealDetailData } from '../../../../../services';
@@ -23,6 +24,7 @@ import {
   showLoader,
   showToast,
 } from '../../../../../store/slices/viewSlice';
+import { RootState } from '../../../../../store/store';
 import {
   formatDate,
   hasModuleAccess,
@@ -30,9 +32,56 @@ import {
   textOrFallback,
 } from '../../../../../utils/Utils';
 import styles from './OrderPreviewStyle';
-import PdfViewer from '../../../../../components/PdfViewer';
 import { useSelector } from 'react-redux';
-import { RootState } from '../../../../../store/store';
+
+type PaymentStatusOption = { value: string; label: string };
+
+const FALLBACK_PAYMENT_STATUSES: PaymentStatusOption[] = [
+  { value: 'pending', label: 'Pending' },
+  { value: 'paid', label: 'Paid' },
+  { value: 'refunded', label: 'Refunded' },
+];
+
+const normalizePaymentStatus = (value?: string | null) =>
+  value?.trim().toLowerCase().replace(/\s+/g, '_') || '';
+
+const formatPaymentStatusLabel = (value: string) => {
+  if (!value) return 'Select';
+  return value
+    .split('_')
+    .map(part => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ');
+};
+
+const normalizeRoleKey = (value?: string | null) =>
+  (value || '').trim().toLowerCase().replace(/\s+/g, '_');
+
+const getUserRoleLabel = (user?: {
+  role?: string | null;
+  designation?: string | { id?: number; name?: string } | null;
+} | null) => {
+  if (!user) return '';
+  if (typeof user.designation === 'string' && user.designation.trim()) {
+    return user.designation.trim();
+  }
+  if (
+    user.designation &&
+    typeof user.designation === 'object' &&
+    user.designation.name?.trim()
+  ) {
+    return user.designation.name.trim();
+  }
+  return user.role?.trim() || '';
+};
+
+/** Matches CRM designation list: Account Manager, Admin, BDE, Sales Executive, Sales Manager */
+const isAccountManager = (user?: {
+  role?: string | null;
+  designation?: string | { id?: number; name?: string } | null;
+} | null) => {
+  const key = normalizeRoleKey(getUserRoleLabel(user));
+  return key === 'account_manager' || key === 'accountmanager';
+};
 
 const formatAmount = (value?: number | null) => {
   if (value == null || Number.isNaN(Number(value))) return '-';
@@ -59,10 +108,12 @@ export default function OrderPreviewView() {
   const dealId = route.params?.dealId as string | number | undefined;
   const dispatch = useAppDispatch();
   const permissions = useAppSelector(state => state.auth.permissions);
+  const user = useAppSelector(state => state.auth.user);
   const canViewCrmDeals = hasModuleAccess(permissions, 'crm_deals');
   const canAddCrmDeals = hasPermission(permissions, 'crm_deals', 'add');
   const canEditCrmDeals = hasPermission(permissions, 'crm_deals', 'edit');
   const canManageDealActions = canAddCrmDeals || canEditCrmDeals;
+  const canUpdatePaymentStatus = isAccountManager(user);
   const [data, setData] = useState<DealDetailData | null>(null);
   const [startDate, setStartDate] = useState('');
   const [billingCycle, setBillingCycle] = useState('Yearly');
@@ -71,6 +122,9 @@ export default function OrderPreviewView() {
   const [poDate, setPoDate] = useState('');
   const [datePicker, setDatePicker] = useState<'start' | 'po' | null>(null);
   const [cyclePickerVisible, setCyclePickerVisible] = useState(false);
+  const [paymentStatusPickerVisible, setPaymentStatusPickerVisible] =
+    useState(false);
+  const [paymentStatus, setPaymentStatus] = useState('');
   const requestIdRef = useRef(0);
   const hasLoadedRef = useRef(false);
   const [quotationVisible, setQuotationVisible] = useState(false);
@@ -85,6 +139,7 @@ export default function OrderPreviewView() {
     setBillingCycle(detail.default_cycle?.trim() || 'Yearly');
     setPoNumber(detail.po?.po_number?.trim() || '');
     setPoDate(apiDateToDisplay(detail.po?.po_date));
+    setPaymentStatus(normalizePaymentStatus(detail.deal?.payment_status));
     if (detail.po?.po_mode === 'upload') {
       setPoMode('upload');
     } else {
@@ -239,6 +294,11 @@ export default function OrderPreviewView() {
   }, [dealId]);
 
   const deal = data?.deal;
+  const savedPaymentStatus = normalizePaymentStatus(
+    deal?.payment_status || deal?.payment_status_label,
+  );
+  const isPaymentRefunded = savedPaymentStatus === 'refunded';
+  const canEditPaymentStatus = canUpdatePaymentStatus && !isPaymentRefunded;
   const order = data?.order;
   const totals = data?.totals;
   const items = data?.items ?? [];
@@ -250,6 +310,43 @@ export default function OrderPreviewView() {
     'Yearly',
     '3 Yearly',
   ];
+
+  const paymentStatusOptions = useMemo(() => {
+    const fromApi = (data?.invoice_send_options?.payment_statuses ?? [])
+      .map(item => {
+        const value = normalizePaymentStatus(
+          item.value != null ? String(item.value) : item.label,
+        );
+        if (!value) return null;
+        return {
+          value,
+          label: item.label?.trim() || formatPaymentStatusLabel(value),
+        };
+      })
+      .filter((item): item is PaymentStatusOption => !!item);
+
+    return fromApi.length ? fromApi : FALLBACK_PAYMENT_STATUSES;
+  }, [data?.invoice_send_options?.payment_statuses]);
+
+  const billingCycleSelectOptions = useMemo(
+    () => cycles.map(cycle => ({ id: cycle, label: cycle })),
+    [cycles],
+  );
+
+  const paymentStatusSelectOptions = useMemo(
+    () =>
+      paymentStatusOptions.map(option => ({
+        id: option.value,
+        label: option.label,
+      })),
+    [paymentStatusOptions],
+  );
+
+  const selectedPaymentStatusLabel =
+    paymentStatusOptions.find(item => item.value === paymentStatus)?.label ||
+    deal?.payment_status_label?.trim() ||
+    formatPaymentStatusLabel(paymentStatus) ||
+    'Select';
 
   const orderNo = order?.order_no?.trim() || 'Preview';
   const isActivated =
@@ -263,6 +360,76 @@ export default function OrderPreviewView() {
   const statusLabel = order?.status_label || deal?.status_label || '';
   const poUrl = data?.links?.view_po || data?.po?.po_url;
   const isPoGenerated = data?.po?.po_mode === 'generated';
+
+  const handleUpdatePaymentStatus = async () => {
+    if (!canUpdatePaymentStatus) {
+      dispatch(
+        showToast({
+          message: 'Only Account Manager can update payment status.',
+          type: 'error',
+        }),
+      );
+      return;
+    }
+    if (isPaymentRefunded) {
+      dispatch(
+        showToast({
+          message: 'Refunded payment status cannot be updated.',
+          type: 'error',
+        }),
+      );
+      return;
+    }
+    if (dealId == null || dealId === '') return;
+
+    if (!paymentStatus) {
+      dispatch(
+        showToast({
+          message: 'Please select a payment status.',
+          type: 'error',
+        }),
+      );
+      return;
+    }
+
+    dispatch(showLoader({ transparent: true }));
+    try {
+      const response = await dealsApi.updatePaymentStatus({
+        deal_id: dealId,
+        payment_status: paymentStatus,
+      });
+
+      if (response.success) {
+        dispatch(
+          showToast({
+            message: response.message || 'Payment status updated successfully.',
+            type: 'success',
+          }),
+        );
+        if (response.data?.deal) {
+          applyDetail(response.data);
+        } else {
+          await fetchDeal('silent');
+        }
+      } else {
+        dispatch(
+          showToast({
+            message: response.message || 'Unable to update payment status.',
+            type: 'error',
+          }),
+        );
+      }
+    } catch {
+      dispatch(
+        showToast({
+          message: 'Something went wrong while updating payment status.',
+          type: 'error',
+        }),
+      );
+    } finally {
+      dispatch(hideLoader());
+    }
+  };
 
   const summaryItems = [
     { label: 'Order Type', value: textOrFallback(deal?.deal_type_label) },
@@ -544,6 +711,48 @@ export default function OrderPreviewView() {
                 ) : null}
               </View>
             </View>
+
+            {canEditPaymentStatus ? (
+              <View style={styles.paymentStatusCard}>
+                <View style={styles.paymentStatusRow}>
+                  <Text style={styles.paymentStatusLabel}>Payment Status</Text>
+                  <Pressable
+                    style={styles.paymentStatusField}
+                    onPress={() => setPaymentStatusPickerVisible(true)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Select payment status"
+                  >
+                    <Text
+                      style={[
+                        styles.paymentStatusValue,
+                        !paymentStatus && styles.fieldPlaceholder,
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {selectedPaymentStatusLabel}
+                    </Text>
+                    <Icon
+                      family="Feather"
+                      name="chevron-down"
+                      size={16}
+                      color="#737B86"
+                    />
+                  </Pressable>
+                </View>
+
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.updatePaymentBtn,
+                    { opacity: pressed ? 0.85 : 1 },
+                  ]}
+                  onPress={handleUpdatePaymentStatus}
+                >
+                  <Text style={styles.updatePaymentBtnText}>
+                    Update Payment Status
+                  </Text>
+                </Pressable>
+              </View>
+            ) : null}
 
             <View style={styles.card}>
               <View style={styles.summaryGrid}>
@@ -887,40 +1096,31 @@ export default function OrderPreviewView() {
         }}
       />
 
-      <Modal
-        visible={cyclePickerVisible}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setCyclePickerVisible(false)}
-      >
-        <Pressable
-          style={styles.modalOverlay}
-          onPress={() => setCyclePickerVisible(false)}
-        >
-          <Pressable style={styles.modalSheet} onPress={() => undefined}>
-            <Text style={styles.modalTitle}>Billing Cycle</Text>
-            {cycles.map(cycle => (
-              <Pressable
-                key={cycle}
-                style={styles.modalOption}
-                onPress={() => {
-                  setBillingCycle(cycle);
-                  setCyclePickerVisible(false);
-                }}
-              >
-                <Text
-                  style={[
-                    styles.modalOptionText,
-                    billingCycle === cycle && styles.modalOptionActive,
-                  ]}
-                >
-                  {cycle}
-                </Text>
-              </Pressable>
-            ))}
-          </Pressable>
-        </Pressable>
-      </Modal>
+      {cyclePickerVisible ? (
+        <BottomSheetSelect
+          visible={cyclePickerVisible}
+          snapPoints={['50%', '50%']}
+          title="Billing Cycle"
+          options={billingCycleSelectOptions}
+          selectedId={billingCycle}
+          sheetName="order-preview-billing-cycle"
+          onClose={() => setCyclePickerVisible(false)}
+          onSelect={option => setBillingCycle(option.id)}
+        />
+      ) : null}
+
+      {canEditPaymentStatus && paymentStatusPickerVisible ? (
+        <BottomSheetSelect
+          visible={paymentStatusPickerVisible}
+          snapPoints={['30%', '50%']}
+          title="Payment Status"
+          options={paymentStatusSelectOptions}
+          selectedId={paymentStatus || null}
+          sheetName="order-preview-payment-status"
+          onClose={() => setPaymentStatusPickerVisible(false)}
+          onSelect={option => setPaymentStatus(option.id)}
+        />
+      ) : null}
       <PdfViewer
         mode="fullscreen"
         visible={quotationVisible}

@@ -353,6 +353,13 @@ export type GetLeadsParams = {
   item_per_page?: number;
   search?: string;
   source?: string;
+  lead_category?: string;
+  lead_status?: string;
+  lead_bifurcation?: string;
+  assigned_to?: string;
+  date_type?: string;
+  from?: string;
+  to?: string;
 };
 
 const appendFormData = (formData: FormData, key: string, value: unknown) => {
@@ -403,6 +410,13 @@ export const leadsApi = {
         item_per_page: params.item_per_page,
         search: params.search?.trim(),
         source: params.source,
+        lead_category: params.lead_category,
+        lead_status: params.lead_status,
+        lead_bifurcation: params.lead_bifurcation,
+        assigned_to: params.assigned_to,
+        date_type: params.date_type,
+        from: params.from,
+        to: params.to,
       })}`,
     ),
 

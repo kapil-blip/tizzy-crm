@@ -23,16 +23,19 @@ import type { SvgProps } from 'react-native-svg';
 import LeadsView from './leads/LeadsView';
 import FollowupView from './followup/FollowupView';
 import QuotationView from './quotation/QuotationView';
+import DealsView from './leads/deals/DealsView';
 import ProfileView from './profile/ProfileView';
 import { hasModuleAccess } from '../../utils/Utils';
 import { useSelector } from 'react-redux';
 import { RootState } from '../../store/store';
+import Icon from '../../components/Icon';
 
 export type DashboardTabParamList = {
   Home: undefined;
   Leads: { openUpload?: boolean } | undefined;
   FollowUp: undefined;
   Quotation: undefined;
+  Deals: undefined;
   Profile: undefined;
 };
 
@@ -49,6 +52,7 @@ const TAB_ICON_ASSETS: Record<
   Leads: PersonsIcon,
   FollowUp: PhoneOutgoingIcon,
   Quotation: FileTextIcon,
+  Deals: FileTextIcon,
   Profile: ProfileIcon,
 };
 
@@ -63,6 +67,7 @@ const TAB_ICON_ASSETS_BLUE: Record<
   Leads: PersonsBlueOutlineIcon,
   FollowUp: PhoneOutgoingBlueOutlineIcon,
   Quotation: FileTextBlueOutlineIcon,
+  Deals: FileTextBlueOutlineIcon,
   Profile: ProfileBlueOutlineIcon,
 };
 
@@ -77,6 +82,7 @@ const TAB_LABELS: Record<
   Leads: 'Leads',
   FollowUp: 'Follow Up',
   Quotation: 'Quotation',
+  Deals: 'Deals',
   Profile: 'Profile',
 };
 
@@ -87,6 +93,8 @@ export default function DashboardView() {
   const canViewLeads = hasModuleAccess(permissions, 'leads');
   const canViewFollowUps = hasModuleAccess(permissions, 'follow_ups');
   const canViewQuotations = hasModuleAccess(permissions, 'quotations');
+  const canViewCrmDeals = hasModuleAccess(permissions, 'crm_deals');
+  const showDealsTab = !canViewQuotations && canViewCrmDeals;
 
   return (
     <Tab.Navigator
@@ -122,6 +130,24 @@ export default function DashboardView() {
          * Tab Icon
          */
         tabBarIcon: ({ color, size, focused }) => {
+          if (route.name === 'Deals') {
+            return (
+              <View
+                style={[
+                  styles.tabIconWrap,
+                  focused ? styles.tabIconWrapActive : null,
+                ]}
+              >
+                <Icon
+                  family="FontAwesome"
+                  name="handshake-o"
+                  size={size}
+                  color={color}
+                />
+              </View>
+            );
+          }
+
           const TabIcon = focused
             ? TAB_ICON_ASSETS_BLUE[route.name]
             : TAB_ICON_ASSETS[route.name];
@@ -170,6 +196,14 @@ export default function DashboardView() {
         <Tab.Screen
           name="Quotation"
           component={QuotationView}
+        />
+      ) : null}
+
+      {/* Deals tab replaces Quotation when quotations is hidden */}
+      {showDealsTab ? (
+        <Tab.Screen
+          name="Deals"
+          component={DealsView}
         />
       ) : null}
 

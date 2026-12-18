@@ -8,6 +8,7 @@ export type CrmUser = {
   email: string;
   mobile?: string;
   role?: string;
+  designation?: string | { id?: number; name?: string } | null;
   status?: string;
   last_login_at?: string;
   created_at?: string;

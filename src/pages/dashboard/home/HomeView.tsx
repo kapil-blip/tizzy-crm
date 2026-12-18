@@ -7,11 +7,12 @@ import {
   Text,
   TextInput,
   View,
+  type DimensionValue,
 } from 'react-native';
+import LinearGradient from 'react-native-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
-import Svg, { Circle } from 'react-native-svg';
 
 import Icon from '../../../components/Icon';
 import { navigate } from '../../../navigation/NavigationService';
@@ -59,7 +60,11 @@ import {
 } from '../../../services/chat/pusherClient';
 import { useSelector } from 'react-redux';
 import { RootState } from '../../../store/store';
-import { hasModuleAccess, hasPermission } from '../../../utils/Utils';
+import {
+  canViewMonthlyTarget,
+  hasModuleAccess,
+  hasPermission,
+} from '../../../utils/Utils';
 
 const normalizeSenderType = (value?: string | null) =>
   (value || '').trim().toLowerCase();
@@ -86,18 +91,28 @@ const isOutgoingHomeMessage = (
   return false;
 };
 
-const PROGRESS_SIZE = 72;
-const PROGRESS_STROKE = 5;
-const PROGRESS_RADIUS = (PROGRESS_SIZE - PROGRESS_STROKE) / 2;
-const PROGRESS_CIRCUMFERENCE = 2 * Math.PI * PROGRESS_RADIUS;
+const formatCurrencyLabel = (
+  value?: string | number | null,
+  options?: { decimals?: boolean },
+) => {
+  const withDecimals = options?.decimals === true;
+  const formatNumber = (numeric: number) =>
+    `₹ ${numeric.toLocaleString('en-IN', {
+      minimumFractionDigits: withDecimals ? 2 : 0,
+      maximumFractionDigits: withDecimals ? 2 : 0,
+    })}`;
 
-const isAdminOrSuperAdmin = (role?: string | null) => {
-  const normalized = (role || '').trim().toLowerCase().replace(/\s+/g, '_');
-  return (
-    normalized === 'admin' ||
-    normalized === 'super_admin' ||
-    normalized === 'superadmin'
-  );
+  if (value == null || value === '') return withDecimals ? '₹ 0.00' : '₹ 0';
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) return withDecimals ? '₹ 0.00' : '₹ 0';
+    if (trimmed.includes('₹')) return trimmed.replace(/^₹\s*/, '₹ ');
+    const numeric = Number(trimmed.replace(/,/g, ''));
+    if (!Number.isFinite(numeric)) return trimmed;
+    return formatNumber(numeric);
+  }
+  if (!Number.isFinite(value)) return withDecimals ? '₹ 0.00' : '₹ 0';
+  return formatNumber(Number(value));
 };
 
 const getRecentActivityIcon = (message: string) => {
@@ -400,7 +415,7 @@ const QUICK_ACTIONS = [
 
 export default function HomeView() {
   const user = useAppSelector(state => state.auth.user);
-  const showMonthlyTarget = !isAdminOrSuperAdmin(user?.role);
+  const showMonthlyTarget = canViewMonthlyTarget(user);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [monthlyTarget, setMonthlyTarget] = useState<MonthlyTargetData | null>(
@@ -516,13 +531,68 @@ export default function HomeView() {
   const avatarInitial = user?.name?.trim()?.charAt(0)?.toUpperCase() || 'J';
 
   const progressValue = useMemo(() => {
-    const raw = Number(monthlyTarget?.progress ?? monthlyTarget?.percent ?? 0);
-    if (!Number.isFinite(raw) || raw <= 0) return 0;
-    return Math.min(raw, 100);
+    const raw = Number(monthlyTarget?.progress ?? monthlyTarget?.percent ?? NaN);
+    if (Number.isFinite(raw) && raw >= 0) {
+      return Math.min(raw, 100);
+    }
+
+    const target = Number(monthlyTarget?.target ?? 0);
+    const achieved = Number(
+      monthlyTarget?.achieved ?? monthlyTarget?.amount ?? 0,
+    );
+    if (target > 0 && Number.isFinite(achieved)) {
+      return Math.min(Math.max((achieved / target) * 100, 0), 100);
+    }
+    return 0;
   }, [monthlyTarget]);
 
-  const progressStrokeDashoffset =
-    PROGRESS_CIRCUMFERENCE * (1 - progressValue / 100);
+  const monthlyTargetPeriodLabel = useMemo(() => {
+    const period =
+      monthlyTarget?.period_label?.trim() ||
+      (monthlyTarget?.period ? `(${monthlyTarget.period})` : '');
+    if (!period) return '';
+    return period.startsWith('(') ? period : `(${period})`;
+  }, [monthlyTarget]);
+
+  const monthlyAchievedLabel = useMemo(() => {
+    const fromApi =
+      monthlyTarget?.achieved_label?.trim() ||
+      monthlyTarget?.amount_label?.trim();
+    if (fromApi) return fromApi.replace(/^₹\s*/, '₹ ');
+    return formatCurrencyLabel(
+      monthlyTarget?.achieved ?? monthlyTarget?.amount,
+      { decimals: true },
+    );
+  }, [monthlyTarget]);
+
+  const monthlyTargetLabel = useMemo(() => {
+    const fromApi = monthlyTarget?.target_label?.trim();
+    if (fromApi) return fromApi.replace(/^₹\s*/, '₹ ');
+    return formatCurrencyLabel(monthlyTarget?.target);
+  }, [monthlyTarget]);
+
+  const monthlyRemainingLabel = useMemo(() => {
+    if (monthlyTarget?.remaining_label?.trim()) {
+      return monthlyTarget.remaining_label.trim().replace(/^₹\s*/, '₹ ');
+    }
+    if (monthlyTarget?.remaining != null) {
+      return formatCurrencyLabel(monthlyTarget.remaining);
+    }
+    const target = Number(monthlyTarget?.target ?? 0);
+    const achieved = Number(
+      monthlyTarget?.achieved ?? monthlyTarget?.amount ?? 0,
+    );
+    if (Number.isFinite(target) && Number.isFinite(achieved)) {
+      return formatCurrencyLabel(Math.max(target - achieved, 0));
+    }
+    return '₹ 0';
+  }, [monthlyTarget]);
+
+  const monthlyPercentValue = Math.round(progressValue);
+  const progressFillWidth = `${Math.max(
+    0,
+    Math.min(progressValue, 100),
+  )}%` as DimensionValue;
 
   const fetchMonthlyTarget = useCallback(async () => {
     if (!showMonthlyTarget) {
@@ -1002,54 +1072,85 @@ export default function HomeView() {
           </View>
 
           {showMonthlyTarget && monthlyTarget ? (
-            <View style={styles.monthlyTargetCard}>
-              <View style={styles.monthlyTargetInfo}>
+            <LinearGradient
+              colors={['#024A96', '#0355AC', '#0B6BCB']}
+              start={{ x: 0, y: 0.5 }}
+              end={{ x: 1, y: 0.5 }}
+              style={styles.monthlyTargetCard}
+            >
+              <View style={styles.monthlyTargetHeaderRow}>
                 <Text style={styles.monthlyTargetTitle}>
                   {monthlyTarget.title?.trim() || 'Monthly Target'}
                 </Text>
-                <Text style={styles.monthlyTargetPeriod}>
-                  {monthlyTarget.period_label?.trim() ||
-                    (monthlyTarget.period
-                      ? `(${monthlyTarget.period})`
-                      : '')}
-                </Text>
-                <Text style={styles.monthlyTargetAmount}>
-                  {monthlyTarget.amount_label?.trim() ||
-                    monthlyTarget.achieved_label?.trim() ||
-                    '₹0'}
-                </Text>
-                <Text style={styles.monthlyTargetStatus}>
-                  {monthlyTarget.status_text?.trim() ||
-                    `achieved ${monthlyTarget.achieved_label || '₹0'} of ${monthlyTarget.target_label || '₹0'
-                    }`}
-                </Text>
+                {monthlyTargetPeriodLabel ? (
+                  <Text style={styles.monthlyTargetPeriod}>
+                    {monthlyTargetPeriodLabel}
+                  </Text>
+                ) : null}
+              </View>
+
+              <View style={styles.monthlyTargetBody}>
+                <View style={styles.monthlyTargetLeft}>
+                  <View style={styles.monthlyTargetAchievedBlock}>
+                    <Text style={styles.monthlyTargetAchievedLabel}>
+                      Achieved
+                    </Text>
+                    <Text style={styles.monthlyTargetAmount}>
+                      {monthlyAchievedLabel}
+                    </Text>
+                  </View>
+
+                  <View style={styles.monthlyTargetMetaRow}>
+                    <View style={styles.monthlyTargetMetaItem}>
+                      <Text style={styles.monthlyTargetMetaLabel}>Target</Text>
+                      <Text
+                        style={styles.monthlyTargetMetaValue}
+                        numberOfLines={1}
+                      >
+                        {monthlyTargetLabel}
+                      </Text>
+                    </View>
+                    <View style={styles.monthlyTargetMetaItem}>
+                      <Text style={styles.monthlyTargetMetaLabel}>
+                        Remaining
+                      </Text>
+                      <Text
+                        style={styles.monthlyTargetMetaValue}
+                        numberOfLines={1}
+                      >
+                        {monthlyRemainingLabel}
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+
+                <View style={styles.monthlyTargetPercentWrap}>
+                  <Text style={styles.monthlyTargetPercent}>
+                    {monthlyPercentValue}
+                  </Text>
+                  <Text style={styles.monthlyTargetPercentSymbol}>%</Text>
+                </View>
               </View>
 
               <View style={styles.monthlyTargetProgressWrap}>
-                <Svg width={PROGRESS_SIZE} height={PROGRESS_SIZE}>
-                  <Circle
-                    cx={PROGRESS_SIZE / 2}
-                    cy={PROGRESS_SIZE / 2}
-                    r={PROGRESS_RADIUS}
-                    stroke="rgba(255,255,255,0.28)"
-                    strokeWidth={PROGRESS_STROKE}
-                    fill="none"
+                <View style={styles.monthlyTargetProgressTrack} />
+                <View
+                  style={[
+                    styles.monthlyTargetProgressFill,
+                    { width: progressFillWidth },
+                  ]}
+                />
+                {progressValue > 0 ? (
+                  <View
+                    pointerEvents="none"
+                    style={[
+                      styles.monthlyTargetProgressDot,
+                      { left: progressFillWidth },
+                    ]}
                   />
-                  <Circle
-                    cx={PROGRESS_SIZE / 2}
-                    cy={PROGRESS_SIZE / 2}
-                    r={PROGRESS_RADIUS}
-                    stroke="#FFFFFF"
-                    strokeWidth={PROGRESS_STROKE}
-                    fill="none"
-                    strokeDasharray={`${PROGRESS_CIRCUMFERENCE} ${PROGRESS_CIRCUMFERENCE}`}
-                    strokeDashoffset={progressStrokeDashoffset}
-                    strokeLinecap="round"
-                    transform={`rotate(-90 ${PROGRESS_SIZE / 2} ${PROGRESS_SIZE / 2})`}
-                  />
-                </Svg>
+                ) : null}
               </View>
-            </View>
+            </LinearGradient>
           ) : null}
 
           {/* TODAY'S SUMMARY */}

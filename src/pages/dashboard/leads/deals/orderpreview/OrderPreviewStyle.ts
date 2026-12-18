@@ -517,4 +517,68 @@ export default StyleSheet.create({
   halfWidthBtn: {
     flex: 1,
   },
+
+  paymentStatusCard: {
+    backgroundColor: COLORS.WHITE,
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: COLORS.CARD_BORDER,
+  },
+
+  paymentStatusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+
+  paymentStatusLabel: {
+    color: COLORS.GREY_600,
+    fontFamily: 'BalooBhai2-Medium',
+    fontSize: 14,
+    lineHeight: 18,
+    minWidth: 110,
+  },
+
+  paymentStatusField: {
+    flex: 1,
+    height: 42,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: COLORS.CARD_BORDER,
+    paddingHorizontal: 12,
+    backgroundColor: COLORS.WHITE,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+
+  paymentStatusValue: {
+    flex: 1,
+    color: COLORS.GREY_900,
+    fontFamily: 'BalooBhai2-Regular',
+    fontSize: 14,
+    lineHeight: 18,
+    marginRight: 8,
+  },
+
+  updatePaymentBtn: {
+    height: 44,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: COLORS.PRIMARY,
+    backgroundColor: COLORS.WHITE,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 14,
+    paddingHorizontal: 16,
+  },
+
+  updatePaymentBtnText: {
+    color: COLORS.PRIMARY,
+    fontFamily: 'BalooBhai2-SemiBold',
+    fontSize: 14,
+    lineHeight: 18,
+  },
 });
